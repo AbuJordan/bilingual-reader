@@ -152,6 +152,7 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
   const activeHistoryEntryIdRef = useRef(null);
   const transCardLongPressTimerRef = useRef(null);
   const transCardLongPressTriggeredRef = useRef(false);
+  const transCardSwipedRef = useRef(false);
   const transCardTouchStartRef = useRef({ x: 0, y: 0 });
 
   const updateActiveChapterTitle = (activeHref, currentTocList = tocRef.current) => {
@@ -1678,10 +1679,10 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
     const apiKey = (readerSettingsRef.current?.openrouterApiKey || readerSettings.openrouterApiKey || '').trim();
     if (!hasAiAccess(apiKey)) {
       setAiCreditModalMode('signin');
-      setFloatingTranslation(prev => ({
+      setFloatingTranslation(prev => prev ? ({
         ...prev,
         machineHtml: "Please sign in to use AI Translation (includes $0.02 free AI Credit)."
-      }));
+      }) : null);
       setDebugMsg("Sign in required for AI Translation");
       return;
     }
@@ -1725,7 +1726,7 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
 
       if (resultText) {
         const safeHtml = formatHighlightedTranslationHtml(resultText);
-        setFloatingTranslation(prev => ({ ...prev, machineHtml: safeHtml, machineModelName: modelObj.short }));
+        setFloatingTranslation(prev => prev ? ({ ...prev, machineHtml: safeHtml, machineModelName: modelObj.short }) : null);
         setDebugMsg(`Translation Success (${modelObj.short})`);
       } else {
         setDebugMsg("Translation Error: Empty response from model");
@@ -1737,7 +1738,7 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
       const msg = isFetchErr
         ? "Network Error: Could not reach OpenRouter. Check Wi-Fi & Device Date/Time."
         : `Translation Error: ${e.message}`;
-      setFloatingTranslation(prev => ({ ...prev, machineHtml: msg }));
+      setFloatingTranslation(prev => prev ? ({ ...prev, machineHtml: msg }) : null);
       setDebugMsg(msg);
     }
   };
@@ -4667,6 +4668,17 @@ Output the result as a complete, beautifully styled HTML table structure:
       doc.body.setAttribute('dir', 'rtl');
       doc.documentElement.style.direction = 'rtl';
       doc.body.style.direction = 'rtl';
+      // Keep epub.js's outer paginated container direction aligned with the RTL iframe
+      // so Page 1 sits at the start (rightmost) rather than landing on the last page (leftmost).
+      const mgr = renditionRef.current?.manager;
+      if (!isMobile && settings.readingMode !== 'scrolled' && mgr && mgr.settings?.direction !== 'rtl') {
+        try {
+          mgr.settings.direction = 'rtl';
+          if (mgr.stage && typeof mgr.stage.direction === 'function') mgr.stage.direction('rtl');
+          if (mgr.viewSettings) mgr.viewSettings.direction = 'rtl';
+          if (mgr.container) mgr.container.setAttribute('dir', 'rtl');
+        } catch (_) {}
+      }
     }
 
     styleEl.innerHTML = buildReaderIframeCss({
@@ -8876,12 +8888,14 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
           }}
           onMouseDown={(e) => {
             e.stopPropagation();
+            transCardSwipedRef.current = false;
             floatingTranslation.startX = e.clientX;
           }}
           onMouseUp={(e) => {
             e.stopPropagation();
             const diff = e.clientX - (floatingTranslation.startX || 0);
             if (Math.abs(diff) > 50) {
+              transCardSwipedRef.current = true;
               handleCardSwipe(diff);
             }
           }}
@@ -8891,6 +8905,7 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
             floatingTranslation.startX = touch.pageX;
             transCardTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
             transCardLongPressTriggeredRef.current = false;
+            transCardSwipedRef.current = false;
             if (transCardLongPressTimerRef.current) {
               clearTimeout(transCardLongPressTimerRef.current);
             }
@@ -8929,12 +8944,17 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
             }
             const diff = e.changedTouches[0].pageX - (floatingTranslation.startX || 0);
             if (Math.abs(diff) > 50) {
+              transCardSwipedRef.current = true;
               handleCardSwipe(diff);
             }
           }}
           onClick={() => {
             if (transCardLongPressTriggeredRef.current) {
               transCardLongPressTriggeredRef.current = false;
+              return;
+            }
+            if (transCardSwipedRef.current) {
+              transCardSwipedRef.current = false;
               return;
             }
             setFloatingTranslation(null);
@@ -9090,7 +9110,41 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
                                     appendedSectionsRef.current.add(targetIdx);
                                   }
                                 }
-                                renditionRef.current.display(item.href);
+                                const isBookRtlNow = isRtl || ['ar', 'he', 'fa', 'ur'].includes(bookLanguageRef.current);
+                                let displayTarget = item.href;
+                                // In RTL paginated chapters, epub.js's moveTo(#fragment) subtracts view width
+                                // and lands on the last page of the chapter. Strip redundant #fragment when
+                                // navigating to a chapter file that isn't shared by multiple TOC entries.
+                                if (isBookRtlNow && !isMobile && readerSettingsRef.current?.readingMode !== 'scrolled' && displayTarget.includes('#')) {
+                                  const baseHref = displayTarget.split('#')[0];
+                                  const sameFileCount = (toc || []).filter((t) => t?.href && t.href.split('#')[0] === baseHref).length;
+                                  if (sameFileCount <= 1) {
+                                    displayTarget = baseHref;
+                                  }
+                                }
+                                const dispPromise = renditionRef.current.display(displayTarget);
+                                if (isBookRtlNow && !isMobile && readerSettingsRef.current?.readingMode !== 'scrolled' && dispPromise && typeof dispPromise.then === 'function') {
+                                  dispPromise.then(() => {
+                                    const resetRtlChapterStart = () => {
+                                      const mgr = renditionRef.current?.manager;
+                                      const c = mgr?.container || viewerRef.current?.querySelector('.epub-container');
+                                      if (!c) return;
+                                      const mgrDir = mgr?.settings?.direction || c.getAttribute('dir');
+                                      if (mgrDir === 'rtl') {
+                                        const startX = mgr?.settings?.rtlScrollType === 'default'
+                                          ? Math.max(0, c.scrollWidth - c.clientWidth)
+                                          : 0;
+                                        c.scrollLeft = startX;
+                                      } else {
+                                        c.scrollLeft = Math.max(0, c.scrollWidth - c.clientWidth);
+                                      }
+                                      try { renditionRef.current?.reportLocation?.(); } catch (_) {}
+                                    };
+                                    resetRtlChapterStart();
+                                    requestAnimationFrame(resetRtlChapterStart);
+                                    setTimeout(resetRtlChapterStart, 80);
+                                  }).catch(() => {});
+                                }
                               } catch (e) {
                                 console.warn("TOC navigation error:", e);
                               }
