@@ -814,9 +814,14 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
   const [readerSettings, setReaderSettings] = useState(() => {
     const saved = localStorage.getItem('readerSettings');
     let parsed = saved ? JSON.parse(saved) : null;
-    const defaultReadingMode = IS_NATIVE_APP
-      ? (isEinkActive() ? 'paginated' : 'scrolled')
-      : 'paginated';
+    const isPhoneOrMobile =
+      IS_NATIVE_APP ||
+      (typeof window !== 'undefined' &&
+        (window.innerWidth <= 900 ||
+          /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')));
+    const defaultReadingMode = isEinkActive()
+      ? 'paginated'
+      : (isPhoneOrMobile ? 'scrolled' : 'paginated');
     const defaultSettings = {
       theme: 'light',
       fontFamily: 'system-ui',
@@ -857,7 +862,7 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
       if (!parsed.chineseVariant) {
         parsed.chineseVariant = 'original';
       }
-      if (IS_NATIVE_APP && !parsed.readingModeUserSet) {
+      if (isPhoneOrMobile && !parsed.readingModeUserSet) {
         parsed.readingMode = defaultReadingMode;
       }
       parsed.transSlideOrder = normalizeSlideOrder(parsed.transSlideOrder, DEFAULT_TRANS_SLIDES);
@@ -5141,7 +5146,7 @@ Output the result as a complete, beautifully styled HTML table structure:
       }
     };
 
-    doc.querySelectorAll('img').forEach(img => {
+    doc.querySelectorAll('img, svg image').forEach(img => {
       img.style.cursor = 'zoom-in';
     });
 
@@ -5156,11 +5161,35 @@ Output the result as a complete, beautifully styled HTML table structure:
         }
         return;
       }
-      const clickedImg = target.tagName === 'IMG' ? target : target.closest('img');
-      if (clickedImg && clickedImg.src) {
+      const tagLower = (target?.tagName || '').toLowerCase();
+      const clickedImg = tagLower === 'img' ? target : target?.closest?.('img');
+      let zoomSrc = clickedImg?.currentSrc || clickedImg?.src || clickedImg?.getAttribute?.('src') || '';
+      if (!zoomSrc) {
+        const clickedSvgImg =
+          tagLower === 'image'
+            ? target
+            : target?.closest?.('image') || target?.closest?.('svg')?.querySelector?.('image');
+        if (clickedSvgImg) {
+          const rawHref =
+            clickedSvgImg.getAttribute('href') ||
+            clickedSvgImg.getAttribute('xlink:href') ||
+            clickedSvgImg.getAttributeNS?.('http://www.w3.org/1999/xlink', 'href') ||
+            '';
+          if (rawHref) {
+            try {
+              zoomSrc = /^(blob:|data:|https?:)/i.test(rawHref)
+                ? rawHref
+                : new URL(rawHref, doc.baseURI || window.location.href).href;
+            } catch (_) {
+              zoomSrc = rawHref;
+            }
+          }
+        }
+      }
+      if (zoomSrc) {
         e.stopPropagation();
         e.preventDefault();
-        setEnlargedImageSrc(clickedImg.src);
+        setEnlargedImageSrc(zoomSrc);
         return;
       }
 
