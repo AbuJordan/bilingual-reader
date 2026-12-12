@@ -153,12 +153,12 @@ export default function TtsAudioBar({
           onClick={() => setIsTtsSpeedOpen((prev) => !prev)}
           title="Playback Speed"
         >
-          {ttsPlaybackRate}x
+          {ttsPlaybackRate === 1 ? '1x' : `${Number(ttsPlaybackRate).toFixed(2)}x`}
         </button>
 
         {isTtsSpeedOpen && (
           <div className="tts-speed-menu glass-panel">
-            {[0.75, 1.0, 1.25, 1.5, 1.75, 2.0].map((rate) => (
+            {[0.75, 0.8, 0.85, 0.9, 0.95, 1.0, 1.25].map((rate) => (
               <button
                 key={rate}
                 className={`tts-speed-option ${ttsPlaybackRate === rate ? 'active' : ''}`}
@@ -170,7 +170,7 @@ export default function TtsAudioBar({
                   }
                 }}
               >
-                {rate}x
+                {rate === 1 ? '1x' : `${rate.toFixed(2)}x`}
               </button>
             ))}
           </div>

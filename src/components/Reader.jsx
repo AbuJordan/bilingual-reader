@@ -3905,6 +3905,49 @@ Output the result as a complete, beautifully styled HTML table structure:
     }
   };
 
+  const syncDesktopPaginatedPageInfo = (location = null) => {
+    if (isMobile || readerSettingsRef.current?.readingMode !== 'paginated') return;
+    const mgr = renditionRef.current?.manager;
+    const container = mgr?.container || viewerRef.current?.querySelector('.epub-container');
+    const layout = mgr?.layout;
+    const step = (layout?.pageWidth && layout.pageWidth > 0)
+      ? layout.pageWidth
+      : (container?.clientWidth || 0);
+
+    if (container && step > 0 && container.scrollWidth > 0) {
+      const isRtlMgr =
+        mgr?.settings?.direction === 'rtl' ||
+        container.getAttribute('dir') === 'rtl' ||
+        ['ar', 'he', 'fa', 'ur'].includes(bookLanguageRef.current);
+      const maxScroll = Math.max(0, container.scrollWidth - container.clientWidth);
+      let distFromStart = 0;
+      if (isRtlMgr) {
+        if (container.scrollLeft < 0) {
+          distFromStart = Math.abs(container.scrollLeft);
+        } else if (mgr?.settings?.rtlScrollType === 'default') {
+          distFromStart = Math.max(0, maxScroll - container.scrollLeft);
+        } else {
+          distFromStart = Math.max(0, container.scrollLeft);
+        }
+      } else {
+        distFromStart = Math.max(0, container.scrollLeft);
+      }
+      const total = Math.max(
+        1,
+        Number(location?.start?.displayed?.total) || Math.round(container.scrollWidth / step)
+      );
+      const current = Math.min(total, Math.max(1, Math.round(distFromStart / step) + 1));
+      setChapterPageInfo({ current, total });
+      return;
+    }
+
+    if (location?.start?.displayed) {
+      const dispPage = Number(location.start.displayed.page) || 1;
+      const dispTotal = Number(location.start.displayed.total) || 1;
+      setChapterPageInfo({ current: dispPage, total: dispTotal });
+    }
+  };
+
   const initEpub = async (userKeyHex, isMounted, initialLocation = null, targetIndex = null) => {
     try {
       let book = bookRef.current;
@@ -3971,16 +4014,32 @@ Output the result as a complete, beautifully styled HTML table structure:
       };
 
       rendition.on("relocated", (location) => {
-        const cfi = location.start.cfi;
-        if (cfi === lastRelocatedCfiRef.current) return;
-        lastRelocatedCfiRef.current = cfi;
+        if (readerSettingsRef.current?.readingMode === 'paginated') {
+          if (!isMobile) {
+            syncDesktopPaginatedPageInfo(location);
+          } else if (location?.start?.displayed) {
+            const dispPage = Number(location.start.displayed.page) || 1;
+            const dispTotal = Number(location.start.displayed.total) || 1;
+            if (dispTotal > 1) {
+              setChapterPageInfo({ current: dispPage, total: dispTotal });
+            }
+          }
+        }
+
+        const cfi = location?.start?.cfi;
+        if (cfi && cfi === lastRelocatedCfiRef.current) return;
+        if (cfi) {
+          lastRelocatedCfiRef.current = cfi;
+        }
 
         lastActiveHrefRef.current = location.start.href;
-        saveBookLocation(bookId, {
-          cfi,
-          href: location.start.href,
-          pageIndex: 0
-        }, { immediate: true });
+        if (cfi) {
+          saveBookLocation(bookId, {
+            cfi,
+            href: location.start.href,
+            pageIndex: 0
+          }, { immediate: true });
+        }
 
         desktopSpreadIndexRef.current = 0;
         const resetIframe = viewerRef.current?.querySelector('iframe');
@@ -3992,13 +4051,6 @@ Output the result as a complete, beautifully styled HTML table structure:
         }
         updateActiveSentences(location.start.href);
         updateActiveChapterTitle(location.start.href);
-        if (readerSettingsRef.current?.readingMode === 'paginated' && location?.start?.displayed) {
-          const dispPage = Number(location.start.displayed.page) || 1;
-          const dispTotal = Number(location.start.displayed.total) || 1;
-          if (!isMobile || dispTotal > 1) {
-            setChapterPageInfo({ current: dispPage, total: dispTotal });
-          }
-        }
       });
 
       rendition.hooks.content.register((contents) => {
@@ -7116,6 +7168,8 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
       setDebugMsg("Turning to next page...");
       renditionRef.current.next().then(() => {
         const loc = renditionRef.current?.currentLocation();
+        syncDesktopPaginatedPageInfo(loc);
+        requestAnimationFrame(() => syncDesktopPaginatedPageInfo(renditionRef.current?.currentLocation()));
         setDebugMsg(`At: ${loc?.start?.cfi?.substring(0, 25) || 'next page'}`);
       }).catch(err => {
         console.warn("Navigation error:", err);
@@ -7131,6 +7185,8 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
       setDebugMsg("Turning to prev page...");
       renditionRef.current.prev().then(() => {
         const loc = renditionRef.current?.currentLocation();
+        syncDesktopPaginatedPageInfo(loc);
+        requestAnimationFrame(() => syncDesktopPaginatedPageInfo(renditionRef.current?.currentLocation()));
         setDebugMsg(`At: ${loc?.start?.cfi?.substring(0, 25) || 'prev page'}`);
       }).catch(err => {
         console.warn("Navigation error:", err);
