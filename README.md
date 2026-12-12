@@ -19,6 +19,14 @@ Open-source EPUB & aligned bilingual book reader for **Web (PWA)**, **Android**,
 
 ---
 
+## Bilingual Book Format (`.be` / Aligned EPUB)
+
+Bilingual Edition uses an open, EPUB 3–based XHTML structure with inline sentence pairs (`span.src` / `span.trans`), word-level `<w>` tokens, optional SQLite `word_mappings` databases, and optional `audiobook/sync.json` audio sync.
+
+- Read the full format guide & working XHTML example in **[docs/BOOK_FORMAT.md](./docs/BOOK_FORMAT.md)**.
+
+---
+
 ## Local Development
 
 ### Prerequisites
