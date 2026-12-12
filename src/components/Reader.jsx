@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
-import * as OpenCC from 'opencc-js';
 import {
   IS_NATIVE_APP,
   isEinkActive,
@@ -7,46 +6,38 @@ import {
   setEinkModePreference,
   detectNativeEinkHardware
 } from '../services/deviceDetection';
-
-const DEFAULT_TRANS_SLIDES = ['explain', 'human', 'machine'];
-const DEFAULT_DICT_SLIDES = ['dict', 'concordance', 'localdict', 'explain', 'inflect'];
-
-const TRANS_SLIDE_LABELS = {
-  explain: 'Source Language Explanation',
-  human: 'Professional Translation',
-  machine: 'AI Translation'
-};
-
-const DICT_SLIDE_LABELS = {
-  dict: 'Example Sentences',
-  concordance: 'Concordance',
-  localdict: 'Dictionary (Offline)',
-  explain: 'AI Context',
-  inflect: 'Inflection'
-};
-
-const DICT_TAB_SHORT_LABELS = {
-  dict: 'Examples',
-  concordance: 'Concord.',
-  localdict: 'Dict',
-  explain: 'AI',
-  inflect: 'Inflect'
-};
-
-const normalizeSlideOrder = (order, fallback) => {
-  if (!Array.isArray(order)) return [...fallback];
-  const valid = order.filter((id) => fallback.includes(id));
-  const unique = Array.from(new Set(valid));
-  fallback.forEach((id) => {
-    if (!unique.includes(id)) unique.push(id);
-  });
-  return unique;
-};
-
-const getEffectiveTransOrder = (order, isAlreadyAi) => {
-  const base = normalizeSlideOrder(order, DEFAULT_TRANS_SLIDES);
-  return isAlreadyAi ? base.filter((id) => id !== 'machine') : base;
-};
+import {
+  DEFAULT_TRANS_SLIDES,
+  DEFAULT_DICT_SLIDES,
+  TRANS_SLIDE_LABELS,
+  DICT_SLIDE_LABELS,
+  DICT_TAB_SHORT_LABELS,
+  RTL_LANGUAGES,
+  LANGUAGE_NAMES as languageNames,
+  TRANSLATION_MODELS,
+  TTS_MODELS,
+  normalizeSlideOrder,
+  getEffectiveTransOrder,
+  estimateModelLookupPricing,
+} from '../reader/constants';
+import {
+  applyChineseConversionToDoc,
+  normalizeHref,
+  detectTextLanguage,
+  getLangName,
+  stripHtmlForContext,
+  extractWordFromTransCard,
+} from '../reader/languageUtils';
+import {
+  getCacheKey,
+  getCachedItem,
+  setCachedItem,
+  buildAiChatPayload,
+  makeExplanationPrompt as buildExplanationPrompt,
+  formatHighlightedTranslationHtml,
+  scanMesoContextForDomain as scanMesoContext,
+} from '../reader/aiHelpers';
+import { READER_THEMES, buildReaderIframeCss } from '../reader/readerStyles';
 import initSqlJs from 'sql.js';
 import initSqlJsAsm from 'sql.js/dist/sql-asm.js';
 import sqlWasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
@@ -123,128 +114,7 @@ import {
 import { useI18n } from '../i18n';
 import { hasNativeBridge, getNativeClipboardText } from '../services/PlatformBridge';
 
-const RTL_LANGUAGES = ['ar', 'he', 'fa', 'ur', 'ug', 'ps', 'yi', 'sd'];
 
-const openCcCache = { s2t: null, t2s: null };
-const getOpenCcConverter = (variant) => {
-  try {
-    if (variant === 's2t') {
-      if (!openCcCache.s2t && typeof OpenCC !== 'undefined' && OpenCC.Converter) {
-        openCcCache.s2t = OpenCC.Converter({ from: 'cn', to: 'tw' });
-      }
-      return openCcCache.s2t;
-    }
-    if (variant === 't2s') {
-      if (!openCcCache.t2s && typeof OpenCC !== 'undefined' && OpenCC.Converter) {
-        openCcCache.t2s = OpenCC.Converter({ from: 'tw', to: 'cn' });
-      }
-      return openCcCache.t2s;
-    }
-  } catch (e) {
-    console.warn("OpenCC Converter initialization error:", e);
-  }
-  return null;
-};
-
-const applyChineseConversionToDoc = (doc, variant) => {
-  if (!doc || !variant || variant === 'original') return;
-  const converter = getOpenCcConverter(variant);
-  if (!converter) return;
-
-  try {
-    const walker = doc.createTreeWalker(doc.body || doc, NodeFilter.SHOW_TEXT, null, false);
-    let node;
-    while ((node = walker.nextNode())) {
-      if (node.nodeValue && node.nodeValue.trim().length > 0) {
-        const parentName = node.parentNode ? node.parentNode.nodeName.toLowerCase() : '';
-        if (parentName !== 'script' && parentName !== 'style') {
-          try {
-            node.nodeValue = converter(node.nodeValue);
-          } catch (err) {}
-        }
-      }
-    }
-  } catch (e) {
-    console.warn("Chinese conversion failed:", e);
-  }
-};
-
-
-const normalizeHref = (href) => {
-  if (!href) return "";
-  return href.split('#')[0].split('?')[0].split('/').pop().toLowerCase() || "";
-};
-
-const TRANSLATION_MODELS = [
-  { id: 'google/gemini-2.5-flash', name: 'Gemini 2.5 Flash ($0.30/$2.50 per 1M)', short: 'Gemini 2.5 Flash', inPerM: 0.30, outPerM: 2.50, supportsReasoning: true },
-  { id: 'google/gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash Lite ($0.10/$0.40 per 1M)', short: 'Gemini 2.5 Flash Lite', inPerM: 0.10, outPerM: 0.40, supportsReasoning: true },
-  { id: 'deepseek/deepseek-chat', name: 'DeepSeek-V3 ($0.14/$0.28 per 1M)', short: 'DeepSeek-V3', inPerM: 0.14, outPerM: 0.28, supportsReasoning: false },
-  { id: 'meta-llama/llama-3.3-70b-instruct', name: 'Llama 3.3 70B ($0.12/$0.30 per 1M)', short: 'Llama 3.3 70B', inPerM: 0.12, outPerM: 0.30, supportsReasoning: false },
-  { id: 'qwen/qwen-2.5-72b-instruct', name: 'Qwen 2.5 72B ($0.35/$0.40 per 1M)', short: 'Qwen 2.5 72B', inPerM: 0.35, outPerM: 0.40, supportsReasoning: false },
-  { id: 'anthropic/claude-3.5-haiku', name: 'Claude 3.5 Haiku ($0.80/$4.00 per 1M)', short: 'Claude 3.5 Haiku', inPerM: 0.80, outPerM: 4.00, supportsReasoning: false }
-];
-
-const estimateModelLookupPricing = (m, reasoningEnabled) => {
-  const inTokens = 250;
-  const outTokens = (m.supportsReasoning && reasoningEnabled) ? 800 : 350;
-  const costPerLookup = (inTokens * m.inPerM + outTokens * m.outPerM) / 1_000_000;
-  const perCent = Math.max(1, Math.round(0.01 / Math.max(costPerLookup, 1e-7)));
-  return {
-    costPerLookup,
-    perCent,
-    effectiveOutLabel: (m.supportsReasoning && !reasoningEnabled)
-      ? `${m.inPerM.toFixed(2)} in · ${m.outPerM.toFixed(2)} out / 1M (no thinking tokens)`
-      : (m.supportsReasoning && reasoningEnabled)
-        ? `${m.inPerM.toFixed(2)} in · ${m.outPerM.toFixed(2)} out / 1M (incl. thinking)`
-        : `${m.inPerM.toFixed(2)} in · ${m.outPerM.toFixed(2)} out / 1M`
-  };
-};
-
-const TTS_MODELS = [
-  { id: 'openai/gpt-audio-mini', short: 'GPT Audio Mini', desc: 'Fast & natural voice (Recommended)', inPerM: 0.60, audioOutPerM: 20.00, estPerMin: 0.024 },
-  { id: 'openai/gpt-audio', short: 'GPT Audio (HD)', desc: 'Highest studio voice quality', inPerM: 2.50, audioOutPerM: 64.00, estPerMin: 0.078 },
-  { id: 'openai/gpt-4o-mini-audio-preview', short: 'GPT-4o Mini Audio', desc: 'Legacy compact audio model', inPerM: 0.15, audioOutPerM: 20.00, estPerMin: 0.024 },
-  { id: 'openai/gpt-4o-audio-preview', short: 'GPT-4o Audio', desc: 'Legacy full audio model', inPerM: 2.50, audioOutPerM: 80.00, estPerMin: 0.096 }
-];
-
-const detectTextLanguage = (text) => {
-  if (!text) return 'en';
-  const textLower = text.toLowerCase();
-  
-  // Arabic character detection
-  if (/[\u0600-\u06FF]/.test(text)) {
-    return 'ar';
-  }
-  
-  // Stop words mapping
-  const stopWords = {
-    en: ['the', 'and', 'of', 'to', 'a', 'in', 'is', 'that', 'it', 'he', 'was', 'for', 'on', 'are', 'as', 'with', 'his', 'they', 'i', 'be', 'you'],
-    de: ['der', 'die', 'das', 'und', 'ist', 'in', 'zu', 'den', 'von', 'mit', 'sich', 'auf', 'nicht', 'eine', 'einen', 'ein', 'dem', 'es', 'ich', 'sie', 'er'],
-    fr: ['le', 'la', 'les', 'et', 'en', 'un', 'une', 'est', 'dans', 'de', 'des', 'du', 'qui', 'que', 'pour', 'sur', 'je', 'vous', 'il']
-  };
-  
-  // Tokenize
-  const words = textLower.match(/\b\w+\b/g) || [];
-  if (words.length === 0) return 'en';
-  
-  const counts = { en: 0, de: 0, fr: 0 };
-  for (const word of words) {
-    if (stopWords.en.includes(word)) counts.en++;
-    if (stopWords.de.includes(word)) counts.de++;
-    if (stopWords.fr.includes(word)) counts.fr++;
-  }
-  
-  // Determine winner
-  let maxCount = 0;
-  let detected = 'en';
-  for (const lang of ['en', 'de', 'fr']) {
-    if (counts[lang] > maxCount) {
-      maxCount = counts[lang];
-      detected = lang;
-    }
-  }
-  return detected;
-};
 
 export default function Reader({ bookId, onBack, onSwitchBook = null, backHandlerRef = null }) {
   const { t: tr } = useI18n();
@@ -1795,44 +1665,7 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
     }
   };
 
-  const scanMesoContextForDomain = (target) => {
-    const t0 = performance.now();
-    const parentSpan = target.closest('span.src') || target.closest('span.trans');
-    if (!parentSpan) return { domain: 'general', sentenceText: target.textContent };
-
-    const searchSentence = (span) => {
-      if (!span) return null;
-      const wElements = span.querySelectorAll('w');
-      for (const el of wElements) {
-        const word = el.textContent.toLowerCase().replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g, "").trim();
-        if (domainIndexRef.current.has(word)) {
-          return domainIndexRef.current.get(word);
-        }
-      }
-      return null;
-    };
-
-    // 1. Check current sentence
-    let domain = searchSentence(parentSpan);
-    
-    // 2. Check previous sentence sibling
-    if (!domain && parentSpan.previousElementSibling) {
-      domain = searchSentence(parentSpan.previousElementSibling);
-    }
-    
-    // 3. Check next sentence sibling
-    if (!domain && parentSpan.nextElementSibling) {
-      domain = searchSentence(parentSpan.nextElementSibling);
-    }
-
-    const t1 = performance.now();
-    console.log(`[Systems Engine] scanMesoContextForDomain took ${(t1 - t0).toFixed(3)}ms. Domain:`, domain);
-    
-    return {
-      domain: domain || 'general',
-      sentenceText: parentSpan.textContent
-    };
-  };
+  const scanMesoContextForDomain = (target) => scanMesoContext(target, domainIndexRef.current);
 
 
   const fetchMachineTranslation = async (trans) => {
@@ -1891,24 +1724,7 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
       }
 
       if (resultText) {
-        const escapeHtml = (str) =>
-          String(str)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;');
-        const hlTokens = [];
-        const withPlaceholders = resultText.replace(/<hl>([\s\S]*?)<\/hl>/gi, (_, inner) => {
-          const idx = hlTokens.length;
-          hlTokens.push(inner);
-          return `@@BE_HL_${idx}@@`;
-        });
-        let safeHtml = escapeHtml(withPlaceholders);
-        hlTokens.forEach((inner, idx) => {
-          safeHtml = safeHtml.replace(
-            `@@BE_HL_${idx}@@`,
-            `<span class="highlight-active">${escapeHtml(inner)}</span>`
-          );
-        });
+        const safeHtml = formatHighlightedTranslationHtml(resultText);
         setFloatingTranslation(prev => ({ ...prev, machineHtml: safeHtml, machineModelName: modelObj.short }));
         setDebugMsg(`Translation Success (${modelObj.short})`);
       } else {
@@ -1926,43 +1742,8 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
     }
   };
 
-  const languageNames = {
-    de: 'German',
-    fr: 'French',
-    ar: 'Arabic',
-    en: 'English'
-  };
-
-  const getCacheKey = (word, sourceLang, type) => {
-    return `bli_cache_${sourceLang.toLowerCase()}_${word.toLowerCase().trim()}_${type}`;
-  };
-
-  const getCachedItem = (word, sourceLang, type) => {
-    try {
-      return localStorage.getItem(getCacheKey(word, sourceLang, type));
-    } catch (e) {
-      return null;
-    }
-  };
-
-  const setCachedItem = (word, sourceLang, type, value) => {
-    try {
-      localStorage.setItem(getCacheKey(word, sourceLang, type), value);
-    } catch (e) {
-      // Silent catch for localStorage quota limits
-    }
-  };
-
-  const makeExplanationPrompt = (word, context, sourceLang) => {
-    const srcLangCode = (sourceLang || bookLanguageRef.current || 'de').toLowerCase();
-    const langName = languageNames[srcLangCode] || (srcLangCode === 'ar' ? 'Arabic' : srcLangCode === 'fr' ? 'French' : srcLangCode === 'es' ? 'Spanish' : srcLangCode === 'de' ? 'German' : 'German');
-    return `Explain the meaning of the word "${word}" in the following context: "${context}".
-The explanation must be:
-1. Written STRICTLY and ENTIRELY in ${langName} (${srcLangCode}). Do NOT write in English unless the source language itself is English.
-2. Extremely brief, simple, and direct (under 15 words total max). Keep it punchy!
-3. Focus solely on the meaning in context.
-4. Do NOT include any grammatical analysis, parts of speech, declensions, tips, or introductory text. Output ONLY the simple ${langName} explanation.`;
-  };
+  const makeExplanationPrompt = (word, context, sourceLang) =>
+    buildExplanationPrompt(word, context, sourceLang || bookLanguageRef.current || 'de');
 
   const fetchL2Explanation = async (word, context, targetLang, domain) => {
     const apiKey = (readerSettingsRef.current?.openrouterApiKey || readerSettings.openrouterApiKey || '').trim();
@@ -2418,16 +2199,12 @@ Output the result as a complete, beautifully styled HTML table structure:
     }
   };
 
-  const buildAiChatBody = (messages) => {
-    const activeModelId = readerSettingsRef.current?.translationModel || readerSettings.translationModel || 'google/gemini-2.5-flash-lite';
-    const reasoningOn = Boolean(readerSettingsRef.current?.aiReasoningEnabled);
-    const modelMeta = TRANSLATION_MODELS.find(m => m.id === activeModelId);
-    const payload = { model: activeModelId, messages };
-    if (modelMeta?.supportsReasoning && !reasoningOn) {
-      payload.reasoning = { enabled: false };
-    }
-    return payload;
-  };
+  const buildAiChatBody = (messages) =>
+    buildAiChatPayload(
+      messages,
+      readerSettingsRef.current?.translationModel || readerSettings.translationModel || 'google/gemini-2.5-flash-lite',
+      Boolean(readerSettingsRef.current?.aiReasoningEnabled)
+    );
   const [animateDictSwipe, setAnimateDictSwipe] = useState(false);
   const dictSwipeAnimTimerRef = useRef(null);
   const dictFollowUpWordRef = useRef('');
@@ -2448,14 +2225,7 @@ Output the result as a complete, beautifully styled HTML table structure:
     }
   }, [dictionaryData?.word]);
 
-  const getLangName = (code = '') => {
-    const key = String(code || '').toLowerCase().trim();
-    return languageNames[key] || String(code || '').toUpperCase() || 'English';
-  };
 
-  const stripHtmlForContext = (html = '') => {
-    return String(html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 2400);
-  };
 
   const handleDictFollowUpSubmit = async (e, overrideDisplayQuestion = null, overrideBackendPrompt = null) => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
@@ -4873,18 +4643,7 @@ Output the result as a complete, beautifully styled HTML table structure:
 
   const applyReaderStyles = (contents, settings) => {
     const doc = contents.document;
-    const { theme, fontFamily, fontSize, lineHeight, paragraphSpacing, margin, isBilingual } = settings;
-    const sizeFactor = fontSize / 100;
-    const paraGap = Number.isFinite(parseFloat(paragraphSpacing)) ? parseFloat(paragraphSpacing) : 0.7;
-
-    const themes = {
-      light: { bg: '#ffffff', text: '#1a1a1a', muted: '#666', border: '#ccc' },
-      sepia: { bg: '#f4ecd8', text: '#5b4636', muted: '#8c7a6b', border: '#d3c1ad' },
-      dark: { bg: '#1c2026', text: '#e2e8f0', muted: '#94a3b8', border: '#334155' },
-      obsidian: { bg: '#000000', text: '#a0a0a0', muted: '#525252', border: '#262626' }
-    };
-
-    const currentTheme = themes[theme] || themes.light;
+    const currentTheme = READER_THEMES[settings.theme] || READER_THEMES.light;
 
     if (contents.window && contents.window.frameElement) {
       contents.window.frameElement.style.backgroundColor = currentTheme.bg;
@@ -4901,8 +4660,6 @@ Output the result as a complete, beautifully styled HTML table structure:
       doc.head.appendChild(styleEl);
     }
 
-    const pad = Math.max(margin || 12, 10);
-
     // Unified book-level RTL direction for all documents, cover pages, and chapters
     const isBookRtl = isRtl || ['ar', 'he', 'fa', 'ur'].includes(bookLanguageRef.current);
     if (isBookRtl) {
@@ -4912,196 +4669,13 @@ Output the result as a complete, beautifully styled HTML table structure:
       doc.body.style.direction = 'rtl';
     }
 
-    // Only pull remote Google Fonts stylesheet when the chosen font actually needs it
-    // (avoids blocking/stalling iframe layout on offline or slow-Wi-Fi E-Ink devices)
-    const needsGoogleFont = /Inter|Outfit|Literata|Scheherazade/i.test(String(fontFamily || '')) || isBookRtl;
-    const googleFontImport = needsGoogleFont
-      ? "@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=Outfit:wght@400;700&family=Literata:ital,wght@0,400;0,700;1,400&family=Scheherazade+New:wght@400;700&display=swap');"
-      : '';
-
-    styleEl.innerHTML = `
-      ${googleFontImport}
-
-      html, body, p, span, div, w, h1, h2, h3, h4, h5, h6, blockquote, a, em, strong, .src, .trans, .bilingual-pair, [class*="src"], [class*="trans"] {
-        font-family: ${fontFamily} !important;
-      }
-
-      html, body {
-        background-color: ${currentTheme.bg} !important;
-        color: ${currentTheme.text} !important;
-        line-height: ${lineHeight} !important;
-        font-size: ${sizeFactor}rem !important;
-        transition: background-color 0.3s, color 0.3s;
-        margin: 0 !important;
-        padding: ${settings.readingMode === 'scrolled' ? '0px' : (isMobile ? '0px 0 60px 0' : '12px 0 20px 0')} !important;
-        overflow-y: ${settings.readingMode === 'scrolled' || isMobile ? 'auto' : 'hidden'} !important;
-        ${isMobile ? `
-        overflow-x: hidden !important;
-        height: auto !important;
-        min-height: 100% !important;
-        column-width: auto !important;
-        -webkit-column-width: auto !important;
-        column-count: auto !important;
-        -webkit-column-count: auto !important;
-        columns: auto !important;
-        -webkit-columns: auto !important;
-        user-select: none !important;
-        -webkit-user-select: none !important;
-        ` : `
-        width: ${settings.readingMode === 'scrolled' ? '100%' : 'auto'} !important;
-        height: 100% !important;
-        box-sizing: border-box !important;
-        user-select: text !important;
-        -webkit-user-select: text !important;
-        scrollbar-width: none !important;
-        -ms-overflow-style: none !important;
-        `}
-      }
-      *::-webkit-scrollbar,
-      html::-webkit-scrollbar,
-      body::-webkit-scrollbar {
-        display: none !important;
-        width: 0 !important;
-        height: 0 !important;
-      }
-      p, blockquote, img, table {
-        max-width: 100% !important;
-        padding-left: ${pad}px !important;
-        padding-right: ${pad}px !important;
-        box-sizing: border-box !important;
-        overflow-wrap: break-word !important;
-      }
-      p, div, section, article, blockquote {
-        page-break-before: auto !important;
-        break-before: auto !important;
-        page-break-after: auto !important;
-        break-after: auto !important;
-        page-break-inside: auto !important;
-        break-inside: auto !important;
-        -webkit-column-break-inside: auto !important;
-        orphans: 1 !important;
-        widows: 1 !important;
-      }
-      p {
-        display: block !important;
-        line-height: inherit !important;
-        margin-top: 0 !important;
-        margin-bottom: ${paraGap}em !important;
-      }
-      .bilingual-pair {
-        display: inline !important;
-      }
-      .src {
-        display: inline !important;
-        color: ${currentTheme.text} !important;
-      }
-      .trans {
-        display: ${isBilingual ? 'inline' : 'none'} !important;
-        font-size: 0.9em !important;
-        color: ${currentTheme.muted} !important;
-        margin-left: 0.3em !important;
-        margin-right: 0.3em !important;
-      }
-      span.src {
-        color: inherit !important;
-        cursor: pointer !important;
-        transition: background-color 0.15s ease, border-radius 0.15s ease;
-      }
-      span.src:hover {
-        background-color: rgba(180, 75, 42, 0.14) !important;
-        border-radius: 3px;
-      }
-      span.src.reading-active {
-        background-color: rgba(250, 204, 21, 0.35) !important;
-        border-bottom: 2px solid #eab308;
-        border-radius: 2px;
-      }
-      span.trans {
-        display: ${isBilingual ? 'inline' : 'none'} !important;
-        color: ${currentTheme.muted} !important;
-        font-style: italic !important;
-        font-size: 0.9em !important;
-        margin-left: 0.4em !important;
-        margin-right: 0.4em !important;
-        cursor: pointer !important;
-        opacity: 0.85;
-      }
-      span.trans:hover {
-        color: ${currentTheme.text} !important;
-        opacity: 1;
-      }
-      w {
-        cursor: pointer !important;
-        display: inline !important;
-        border-radius: 2px;
-        transition: background-color 0.15s;
-      }
-      w:hover {
-        background-color: rgba(180, 75, 42, 0.22) !important;
-      }
-      w.active-lemma-match {
-        background-color: rgba(234, 179, 8, 0.35) !important;
-        border-bottom: 2px solid #eab308 !important;
-      }
-      .word-starred {
-        background-color: rgba(251, 191, 36, 0.34) !important;
-        border-bottom: 2px solid rgba(245, 158, 11, 0.85) !important;
-        border-radius: 3px !important;
-      }
-      .sentence-active {
-        border-bottom: 2px solid ${isEinkActive() ? '#111111' : '#B44B2A'} !important;
-        background-color: transparent !important;
-      }
-      body .highlight-active, w.highlight-active, .highlight-active {
-        background-color: ${isEinkActive() ? '#111111' : 'rgba(250, 204, 21, 0.78)'} !important;
-        color: ${isEinkActive() ? '#ffffff' : '#09090b'} !important;
-        font-weight: ${isEinkActive() ? '700' : '600'} !important;
-        padding: ${isEinkActive() ? '1px 4px' : '0 3px'} !important;
-        border-radius: 3px !important;
-        ${isEinkActive() ? 'box-shadow: none !important;' : 'box-shadow: inset 0 -2px 0 #b45309 !important;'}
-        box-decoration-break: clone !important;
-        -webkit-box-decoration-break: clone !important;
-      }
-      .tts-sentence-active {
-        background-color: ${theme === 'dark' || theme === 'obsidian' ? 'rgba(180, 75, 42, 0.22)' : 'rgba(180, 75, 42, 0.14)'} !important;
-        border-bottom: none !important;
-        border-radius: 2px !important;
-        transition: background-color 0.3s ease !important;
-      }
-      a[data-footnote], a.footnote-ref, a._idFootnoteLink {
-        cursor: pointer !important;
-        text-decoration: none !important;
-        color: ${theme === 'dark' || theme === 'obsidian' ? '#fbbf24' : '#d97706'} !important;
-        font-weight: 700 !important;
-        padding: 0 4px !important;
-        margin: 0 1px !important;
-        border-radius: 4px !important;
-        background-color: ${theme === 'dark' || theme === 'obsidian' ? 'rgba(251, 191, 36, 0.18)' : 'rgba(217, 119, 6, 0.12)'} !important;
-        border-bottom: 1px dotted ${theme === 'dark' || theme === 'obsidian' ? '#fbbf24' : '#d97706'} !important;
-        transition: background-color 0.15s, color 0.15s !important;
-        display: inline-block !important;
-        line-height: 1.1 !important;
-      }
-      a[data-footnote]:hover, a.footnote-ref:hover, a._idFootnoteLink:hover {
-        background-color: ${theme === 'dark' || theme === 'obsidian' ? 'rgba(251, 191, 36, 0.32)' : 'rgba(217, 119, 6, 0.25)'} !important;
-      }
-      #be-chapter-end-spacer {
-        display: block !important;
-        width: 100% !important;
-        height: auto !important;
-        min-height: 1px !important;
-        box-sizing: content-box !important;
-        line-height: 1px !important;
-        font-size: 1px !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        border: 0 !important;
-        pointer-events: none !important;
-        user-select: none !important;
-        -webkit-user-select: none !important;
-        color: transparent !important;
-      }
-    `;
+    styleEl.innerHTML = buildReaderIframeCss({
+      settings,
+      currentTheme,
+      isMobile,
+      isBookRtl,
+      isEink: isEinkActive(),
+    });
 
     // Ensure ~30% viewport height blank breathing room at end of chapter in Continuous Scroll mode.
     // Using a real trailing DOM element with a zero-width space at the bottom ensures epub.js's
@@ -6395,57 +5969,7 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
     setFloatingTranslation((prev) => (prev ? { ...prev, isStarred: isNowStarred } : null));
   };
 
-  // Task 5: Extract exact tapped/long-pressed word (+ optional t_... element ID & lemma) inside the Floating Translation popup
-  const extractWordFromTransCard = (clientX, clientY, targetEl) => {
-    try {
-      const wEl = targetEl && targetEl.closest ? targetEl.closest('w') : null;
-      if (wEl && wEl.textContent && wEl.textContent.trim()) {
-        return {
-          word: wEl.textContent.trim(),
-          id: wEl.id || '',
-          lemma: wEl.getAttribute('data-l') || '',
-        };
-      }
-      let textNode = null;
-      let offset = 0;
-      if (document.caretRangeFromPoint) {
-        const range = document.caretRangeFromPoint(clientX, clientY);
-        if (range) {
-          textNode = range.startContainer;
-          offset = range.startOffset;
-        }
-      } else if (document.caretPositionFromPoint) {
-        const pos = document.caretPositionFromPoint(clientX, clientY);
-        if (pos) {
-          textNode = pos.offsetNode;
-          offset = pos.offset;
-        }
-      }
-      if (textNode) {
-        const parentW = textNode.parentElement && textNode.parentElement.closest ? textNode.parentElement.closest('w') : null;
-        if (parentW && parentW.textContent && parentW.textContent.trim()) {
-          return {
-            word: parentW.textContent.trim(),
-            id: parentW.id || '',
-            lemma: parentW.getAttribute('data-l') || '',
-          };
-        }
-        if (textNode.nodeType === 3) {
-          const txt = textNode.textContent || '';
-          const isWordChar = (ch) => /[\p{L}\p{M}\p{N}'’-]/u.test(ch);
-          let start = Math.min(offset, Math.max(0, txt.length - 1));
-          if (start > 0 && !isWordChar(txt[start]) && isWordChar(txt[start - 1])) start--;
-          if (!isWordChar(txt[start])) return null;
-          let end = start;
-          while (start > 0 && isWordChar(txt[start - 1])) start--;
-          while (end < txt.length && isWordChar(txt[end])) end++;
-          const word = txt.slice(start, end).trim();
-          return word ? { word, id: '', lemma: '' } : null;
-        }
-      }
-    } catch (_) {}
-    return null;
-  };
+
 
   const handleTranslationWordLookup = (tapped) => {
     const rawWord = typeof tapped === 'string' ? tapped : (tapped?.word || '');
