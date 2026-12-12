@@ -1,7 +1,6 @@
-import { Capacitor } from '@capacitor/core';
+import { isNativePlatform, isNativeEinkDevice } from './PlatformBridge';
 
-export const IS_NATIVE_APP =
-  typeof Capacitor !== 'undefined' && Boolean(Capacitor.isNativePlatform?.());
+export const IS_NATIVE_APP = isNativePlatform();
 
 const EINK_PREF_KEY = 'be_eink_mode_pref';
 
@@ -33,16 +32,9 @@ export function setEinkModePreference(pref) {
 export function detectNativeEinkHardware() {
   if (!IS_NATIVE_APP) return false;
   if (typeof window !== 'undefined') {
-    try {
-      if (
-        window.AndroidNativeFileBridge &&
-        typeof window.AndroidNativeFileBridge.isEinkDevice === 'function'
-      ) {
-        if (window.AndroidNativeFileBridge.isEinkDevice()) {
-          return true;
-        }
-      }
-    } catch (_) {}
+    if (isNativeEinkDevice()) {
+      return true;
+    }
     if (window.OBOOK || window.eink) return true;
     if (window.screen && window.screen.colorDepth > 0 && window.screen.colorDepth <= 16) {
       return true;

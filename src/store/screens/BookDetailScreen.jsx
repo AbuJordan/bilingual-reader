@@ -14,17 +14,12 @@ import CustomIcon from "../components/CustomIcon";
 import { fetchBookDescription, BASE_URL } from "../api";
 import { useAuth } from "../context/AuthContext";
 import { IS_NATIVE_APP } from "../../services/deviceDetection";
+import { openExternalUrl } from "../../services/PlatformBridge";
 import { useI18n } from "../../i18n";
 
 const WebBrowser = {
   openBrowserAsync: async (url) => {
-    if (typeof window !== "undefined" && url) {
-      if (IS_NATIVE_APP && window.AndroidNativeFileBridge && typeof window.AndroidNativeFileBridge.openExternalUrl === "function") {
-        window.AndroidNativeFileBridge.openExternalUrl(url);
-      } else {
-        window.open(url, "_blank", "noopener,noreferrer");
-      }
-    }
+    if (url) openExternalUrl(url);
   }
 };
 

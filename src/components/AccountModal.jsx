@@ -15,6 +15,13 @@ import {
   getLastSyncTime,
 } from '../services/ReadingSyncService';
 import { useI18n } from '../i18n';
+import {
+  isNativePlatform,
+  openExternalAuthUrl,
+  canStartNativeGoogleSignIn,
+  startNativeGoogleSignIn,
+  consumePendingGoogleSignInResult,
+} from '../services/PlatformBridge';
 import './AccountModal.css';
 
 const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
@@ -70,7 +77,7 @@ export default function AccountModal({
     onCloseRef.current = onClose;
   }, [onClose]);
 
-  const isNative = typeof Capacitor !== 'undefined' && Capacitor.isNativePlatform?.();
+  const isNative = isNativePlatform();
 
   // Track whether modal opened in signed-out mode; if auth completes while open (e.g. native deep link), auto-close.
   useEffect(() => {
@@ -89,12 +96,7 @@ export default function AccountModal({
   }, [isOpen, authState?.isAuthenticated]);
 
   const openBrowserGoogleAuth = () => {
-    const authUrl = 'https://bilingualedition.com/app-auth/?provider=google';
-    if (typeof window !== 'undefined' && window.AndroidNativeFileBridge && typeof window.AndroidNativeFileBridge.openExternalAuthUrl === 'function') {
-      window.AndroidNativeFileBridge.openExternalAuthUrl(authUrl);
-    } else {
-      window.open(authUrl, '_system');
-    }
+    openExternalAuthUrl('https://bilingualedition.com/app-auth/?provider=google');
     setSyncMessage('Browser opened for Google Sign-In. Finish signing in there to return automatically.');
   };
 
@@ -107,9 +109,7 @@ export default function AccountModal({
       if (!detail || handlingNativeGoogle) return;
       handlingNativeGoogle = true;
       try {
-        try {
-          window.AndroidNativeFileBridge?.consumePendingGoogleSignInResult?.();
-        } catch (_) {}
+        consumePendingGoogleSignInResult();
 
         if (detail.cancelled) {
           setGoogleLoading(false);
@@ -146,7 +146,7 @@ export default function AccountModal({
 
     const pollPendingNativeGoogleResult = () => {
       try {
-        const raw = window.AndroidNativeFileBridge?.consumePendingGoogleSignInResult?.();
+        const raw = consumePendingGoogleSignInResult();
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed) {
@@ -338,9 +338,9 @@ export default function AccountModal({
     setError('');
     setSyncMessage('');
     if (isNative) {
-      if (typeof window !== 'undefined' && window.AndroidNativeFileBridge && typeof window.AndroidNativeFileBridge.startNativeGoogleSignIn === 'function') {
+      if (canStartNativeGoogleSignIn()) {
         setGoogleLoading(true);
-        window.AndroidNativeFileBridge.startNativeGoogleSignIn(GOOGLE_CLIENT_ID);
+        startNativeGoogleSignIn(GOOGLE_CLIENT_ID);
         return;
       }
       openBrowserGoogleAuth();
@@ -387,12 +387,7 @@ export default function AccountModal({
   const handleFacebookSignIn = () => {
     setError('');
     if (isNative) {
-      const authUrl = 'https://bilingualedition.com/app-auth/?provider=facebook';
-      if (typeof window !== 'undefined' && window.AndroidNativeFileBridge && typeof window.AndroidNativeFileBridge.openExternalAuthUrl === 'function') {
-        window.AndroidNativeFileBridge.openExternalAuthUrl(authUrl);
-      } else {
-        window.open(authUrl, '_system');
-      }
+      openExternalAuthUrl('https://bilingualedition.com/app-auth/?provider=facebook');
       setSyncMessage('Browser opened for Facebook Sign-In. Finish signing in there to return automatically.');
       return;
     }

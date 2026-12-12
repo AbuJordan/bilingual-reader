@@ -24,10 +24,18 @@ import {
   verifyAiCreditCheckoutSession,
 } from './services/AiCreditService';
 import { useI18n } from './i18n';
+import {
+  isNativePlatform,
+  ackPendingAuthToken,
+  consumePendingNativeAuth,
+  consumePendingImportFile,
+  deleteTempImportFile,
+  openExternalUrl,
+} from './services/PlatformBridge';
 import './AppShell.css';
 
 const VALID_TABS = new Set(['Home', 'Library', 'Store', 'Words']);
-const IS_NATIVE_APP = typeof Capacitor !== 'undefined' && Boolean(Capacitor.isNativePlatform?.());
+const IS_NATIVE_APP = isNativePlatform();
 
 function WordsIcon() {
   return (
@@ -212,9 +220,7 @@ function App() {
         const res = await completeExternalTokenSignIn(cleanToken, encodedUser);
         if (res.success) {
           completedNativeToken = cleanToken;
-          try {
-            window.AndroidNativeFileBridge?.ackPendingAuthToken?.(cleanToken);
-          } catch (_) {}
+          ackPendingAuthToken(cleanToken);
           flushPendingSync();
           setIsAccountModalOpen(false);
           setIsFirstRunPrompt(false);
@@ -227,26 +233,10 @@ function App() {
     };
 
     const checkPendingNativeAuth = () => {
-      try {
-        const bridge = window.AndroidNativeFileBridge;
-        if (!bridge) return;
-        if (typeof bridge.consumePendingAuthPayload === 'function') {
-          const rawPayload = bridge.consumePendingAuthPayload();
-          if (rawPayload) {
-            const parsed = JSON.parse(rawPayload);
-            if (parsed && parsed.token) {
-              handleNativeAuthToken(parsed.token, parsed.u || null);
-              return;
-            }
-          }
-        }
-        if (typeof bridge.consumePendingAuthToken === 'function') {
-          const pendingTok = bridge.consumePendingAuthToken();
-          if (pendingTok) {
-            handleNativeAuthToken(pendingTok, null);
-          }
-        }
-      } catch (_) {}
+      const pending = consumePendingNativeAuth();
+      if (pending && pending.token) {
+        handleNativeAuthToken(pending.token, pending.userHint);
+      }
     };
 
     const onNativeAuthEvent = (e) => {
@@ -348,23 +338,18 @@ function App() {
         alert(`Could not open "${fileName}": ${err?.message || 'Read error'}`);
       } finally {
         if (detail.cachePath) {
-          try {
-            window.AndroidNativeFileBridge?.deleteTempImportFile?.(detail.cachePath);
-          } catch (_) {}
+          deleteTempImportFile(detail.cachePath);
         }
       }
     };
 
     const checkPendingNativeImport = () => {
       try {
-        const bridge = window.AndroidNativeFileBridge;
-        if (bridge && typeof bridge.consumePendingImportFile === 'function') {
-          const raw = bridge.consumePendingImportFile();
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (parsed) {
-              handleNativeFileImportPayload(parsed);
-            }
+        const raw = consumePendingImportFile();
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed) {
+            handleNativeFileImportPayload(parsed);
           }
         }
       } catch (_) {}
@@ -373,7 +358,7 @@ function App() {
     const onNativeImportEvent = (e) => {
       if (e?.detail) {
         // Also clear pending buffer so resume doesn't double-trigger
-        try { window.AndroidNativeFileBridge?.consumePendingImportFile?.(); } catch (_) {}
+        consumePendingImportFile();
         handleNativeFileImportPayload(e.detail);
       }
     };
@@ -504,13 +489,8 @@ function App() {
       try {
         localStorage.setItem('be_ai_credit_active_session', sessionId);
       } catch (_) {}
-      if (IS_NATIVE_APP && window.AndroidNativeFileBridge && typeof window.AndroidNativeFileBridge.openExternalUrl === 'function') {
-        window.AndroidNativeFileBridge.openExternalUrl(url);
-      } else {
-        const popup = window.open(url, '_blank');
-        if (!popup) {
-          window.location.href = url;
-        }
+      if (!openExternalUrl(url, { fallbackWindowFeatures: '' })) {
+        window.location.href = url;
       }
     } catch (err) {
       alert(err?.message || 'Unable to start AI Credit checkout. Please try again.');
@@ -609,11 +589,7 @@ function App() {
       if (/^https?:\/\//i.test(href)) {
         e.preventDefault();
         e.stopPropagation();
-        if (window.AndroidNativeFileBridge && typeof window.AndroidNativeFileBridge.openExternalUrl === 'function') {
-          window.AndroidNativeFileBridge.openExternalUrl(href);
-        } else {
-          window.open(href, '_blank', 'noopener,noreferrer');
-        }
+        openExternalUrl(href);
       }
     };
     document.addEventListener('click', handleExternalLinkClick, true);

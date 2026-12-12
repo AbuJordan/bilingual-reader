@@ -20,6 +20,18 @@ import {
   SAMPLE_START_HREF,
 } from '../services/SampleLibraryService';
 import { useI18n } from '../i18n';
+import {
+  isAllFilesPermissionGranted,
+  canOpenAllFilesSettings,
+  openAllFilesSettings,
+  canStartWifiTransfer,
+  startWifiTransferServer,
+  stopWifiTransferServer,
+  canListNativeFolder,
+  listNativeFolder,
+  canReadNativeFileBase64,
+  readNativeFileBase64,
+} from '../services/PlatformBridge';
 import './Library.css';
 
 const getCoverSrc = (cover) => {
@@ -76,14 +88,7 @@ export default function Library({
   const [urlInput, setUrlInput] = useState('');
   const [isEinkApp, setIsEinkApp] = useState(() => shouldUseDeviceExplorer());
 
-  const checkNativeFilePermission = () => {
-    try {
-      if (typeof window !== 'undefined' && window.AndroidNativeFileBridge && typeof window.AndroidNativeFileBridge.isAllFilesPermissionGranted === 'function') {
-        return Boolean(window.AndroidNativeFileBridge.isAllFilesPermissionGranted());
-      }
-    } catch (_) {}
-    return true;
-  };
+  const checkNativeFilePermission = () => isAllFilesPermissionGranted();
 
   const [hasFilePermission, setHasFilePermission] = useState(() => checkNativeFilePermission());
   const [showPermissionPrompt, setShowPermissionPrompt] = useState(false);
@@ -93,9 +98,7 @@ export default function Library({
   const [wifiTransferError, setWifiTransferError] = useState('');
   const [wifiReceivedFiles, setWifiReceivedFiles] = useState([]);
 
-  const hasNativeWifiTransfer =
-    typeof window !== 'undefined' &&
-    typeof window.AndroidNativeFileBridge?.startWifiTransferServer === 'function';
+  const hasNativeWifiTransfer = canStartWifiTransfer();
 
   const openWifiTransfer = () => {
     setIsExplorerOpen(false);
@@ -103,8 +106,7 @@ export default function Library({
     setWifiReceivedFiles([]);
     setIsWifiTransferOpen(true);
     try {
-      const raw = window.AndroidNativeFileBridge?.startWifiTransferServer?.();
-      const parsed = raw ? JSON.parse(raw) : null;
+      const parsed = startWifiTransferServer();
       if (parsed && parsed.ok && parsed.url) {
         setWifiTransferUrl(parsed.url);
       } else {
@@ -121,9 +123,7 @@ export default function Library({
     setIsWifiTransferOpen(false);
     setWifiTransferUrl('');
     setWifiTransferError('');
-    try {
-      window.AndroidNativeFileBridge?.stopWifiTransferServer?.();
-    } catch (_) {}
+    stopWifiTransferServer();
   };
 
   useEffect(() => {
@@ -149,7 +149,7 @@ export default function Library({
     return () => {
       window.removeEventListener('wifiTransferFileReceived', onWifiReceived);
       window.removeEventListener('wifiTransferImportComplete', onWifiDone);
-      try { window.AndroidNativeFileBridge?.stopWifiTransferServer?.(); } catch (_) {}
+      stopWifiTransferServer();
     };
   }, []);
 
@@ -742,10 +742,9 @@ export default function Library({
     setExplorerCurrentPath(path);
     setExplorerDirectory(dirName);
     try {
-      // 1. Try Native Java File Bridge if running inside Android App
-      if (window.AndroidNativeFileBridge && typeof window.AndroidNativeFileBridge.listFolder === 'function') {
-        const rawJson = window.AndroidNativeFileBridge.listFolder(path);
-        const parsed = JSON.parse(rawJson || '[]');
+      // 1. Try Native File Bridge if running inside a native app
+      if (canListNativeFolder()) {
+        const parsed = listNativeFolder(path) || [];
         const items = sortExplorerItems(parsed.map(item => ({
           name: item.name,
           type: item.type === 'directory' ? 'directory' : 'file',
@@ -801,12 +800,11 @@ export default function Library({
     setIsExplorerOpen(true);
     setExplorerShowAllFiles(false);
 
-    if (window.AndroidNativeFileBridge && typeof window.AndroidNativeFileBridge.listFolder === 'function') {
+    if (canListNativeFolder()) {
       const candidates = ['APP_FILES', 'Download', 'Books', 'Documents', 'DCIM'];
       for (const folder of candidates) {
         try {
-          const raw = window.AndroidNativeFileBridge.listFolder(folder);
-          const parsed = JSON.parse(raw || '[]');
+          const parsed = listNativeFolder(folder) || [];
           if (Array.isArray(parsed) && parsed.some(it => it.type !== 'directory' && isBookFile(it.name))) {
             await loadExplorerDirectory(folder, 'ExternalStorage');
             return;
@@ -861,8 +859,8 @@ export default function Library({
       try {
         let base64Str = null;
 
-        if (window.AndroidNativeFileBridge && typeof window.AndroidNativeFileBridge.readFileBase64 === 'function') {
-          const res = window.AndroidNativeFileBridge.readFileBase64(fullPath);
+        if (canReadNativeFileBase64()) {
+          const res = readNativeFileBase64(fullPath);
           if (res && res.startsWith('ERROR:')) {
             throw new Error(res);
           }
@@ -1567,11 +1565,7 @@ export default function Library({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <button
                 type="button"
-                onClick={() => {
-                  if (window.AndroidNativeFileBridge && typeof window.AndroidNativeFileBridge.openAllFilesSettings === 'function') {
-                    window.AndroidNativeFileBridge.openAllFilesSettings();
-                  }
-                }}
+                onClick={() => openAllFilesSettings()}
                 style={{
                   width: '100%',
                   padding: '14px 18px',
@@ -1699,14 +1693,14 @@ export default function Library({
               </div>
 
               {/* Permission Banner (if still disabled) */}
-              {!hasFilePermission && window.AndroidNativeFileBridge && typeof window.AndroidNativeFileBridge.openAllFilesSettings === 'function' && (
+              {!hasFilePermission && canOpenAllFilesSettings() && (
                 <div style={{ padding: '12px 18px', borderBottom: '2px solid #000000', backgroundColor: '#f3f4f6', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
                   <div style={{ fontSize: '14px', fontWeight: 700, color: '#000000', flex: 1, minWidth: '180px' }}>
                     File access permission is turned off. Enable it to view your books.
                   </div>
                   <button
                     type="button"
-                    onClick={() => window.AndroidNativeFileBridge.openAllFilesSettings()}
+                    onClick={() => openAllFilesSettings()}
                     style={{
                       padding: '9px 14px',
                       backgroundColor: '#000000',

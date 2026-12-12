@@ -121,6 +121,7 @@ import {
   upgradeSampleToFullBook,
 } from '../services/SampleLibraryService';
 import { useI18n } from '../i18n';
+import { hasNativeBridge, getNativeClipboardText } from '../services/PlatformBridge';
 
 const RTL_LANGUAGES = ['ar', 'he', 'fa', 'ur', 'ug', 'ps', 'yi', 'sd'];
 
@@ -1057,7 +1058,7 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
   const [isMobile, setIsMobile] = useState(() => {
     if (typeof window === 'undefined') return false;
     const isEink = /OBOOK|EINK|BOYUE|MEEBOOK|ONYX|NOOK|KINDLE/i.test(navigator.userAgent || '') || 
-                   window.AndroidNativeFileBridge !== undefined || 
+                   hasNativeBridge() || 
                    (window.screen && window.screen.colorDepth <= 16);
     if (isEink) return true;
     return window.innerWidth <= 768 || /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(navigator.userAgent || '');
@@ -1065,7 +1066,7 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
   useEffect(() => {
     const checkMobile = () => {
       const isEink = /OBOOK|EINK|BOYUE|MEEBOOK|ONYX|NOOK|KINDLE/i.test(navigator.userAgent || '') || 
-                     window.AndroidNativeFileBridge !== undefined || 
+                     hasNativeBridge() || 
                      (window.screen && window.screen.colorDepth <= 16);
       setIsMobile(
         isEink ||
@@ -2374,10 +2375,8 @@ Output the result as a complete, beautifully styled HTML table structure:
 
   const readClipboardTextSafe = async () => {
     try {
-      if (typeof window !== 'undefined' && typeof window.AndroidNativeFileBridge?.getClipboardText === 'function') {
-        const nativeText = String(window.AndroidNativeFileBridge.getClipboardText() || '').trim();
-        if (nativeText) return nativeText;
-      }
+      const nativeText = getNativeClipboardText();
+      if (nativeText) return nativeText;
     } catch (_) {}
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
@@ -4139,7 +4138,7 @@ Output the result as a complete, beautifully styled HTML table structure:
 
       const isEink = typeof window !== 'undefined' && (
         /OBOOK|EINK|BOYUE|MEEBOOK|ONYX|NOOK|KINDLE/i.test(navigator.userAgent || '') ||
-        window.AndroidNativeFileBridge !== undefined ||
+        hasNativeBridge() ||
         (window.screen && window.screen.colorDepth <= 16)
       );
       const isScrolledMode = readerSettingsRef.current?.readingMode === 'scrolled';
@@ -7103,7 +7102,7 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
 
     const isEinkDevice = typeof window !== 'undefined' && (
       (window.navigator && window.navigator.userAgent && /OBOOK|EINK|BOYUE|MEEBOOK|ONYX|NOOK|KINDLE/i.test(navigator.userAgent)) ||
-      (window.AndroidNativeFileBridge !== undefined) ||
+      hasNativeBridge() ||
       (window.screen && window.screen.colorDepth <= 16)
     );
 
