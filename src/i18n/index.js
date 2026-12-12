@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { LOCALES } from './locales';
+import enLocale from './locales/en.json';
 
 export const SUPPORTED_UI_LANGS = [
   { code: 'en', label: 'English' },
@@ -40,6 +40,45 @@ export const SUPPORTED_UI_LANGS = [
 const SUPPORTED_SET = new Set(SUPPORTED_UI_LANGS.map((l) => l.code));
 const UI_LANG_KEY = 'be_ui_lang';
 const listeners = new Set();
+
+// English is bundled synchronously as the instant fallback; all other 32 locales
+// are code-split into per-language JSON chunks loaded on demand.
+const localeLoaders = import.meta.glob(['./locales/*.json', '!./locales/en.json']);
+const localeCache = { en: enLocale };
+const pendingLoads = new Map();
+let localeRev = 0;
+
+function notifyListeners() {
+  localeRev += 1;
+  listeners.forEach((fn) => {
+    try { fn(currentLang, localeRev); } catch (_) {}
+  });
+}
+
+export function ensureLocaleLoaded(code) {
+  const safe = normalizeLang(code);
+  if (!safe || localeCache[safe]) return Promise.resolve(localeCache[safe] || enLocale);
+  if (pendingLoads.has(safe)) return pendingLoads.get(safe);
+
+  const loader = localeLoaders[`./locales/${safe}.json`];
+  if (!loader) return Promise.resolve(enLocale);
+
+  const promise = loader()
+    .then((mod) => {
+      localeCache[safe] = mod?.default || mod || enLocale;
+      pendingLoads.delete(safe);
+      notifyListeners();
+      return localeCache[safe];
+    })
+    .catch((err) => {
+      console.warn(`[i18n] Failed to load locale "${safe}":`, err);
+      pendingLoads.delete(safe);
+      return enLocale;
+    });
+
+  pendingLoads.set(safe, promise);
+  return promise;
+}
 
 function readCookie(name) {
   try {
@@ -106,6 +145,9 @@ export function applyDocumentLang(code) {
 }
 
 applyDocumentLang(currentLang);
+if (currentLang !== 'en') {
+  ensureLocaleLoaded(currentLang);
+}
 
 export function getUiLang() {
   return currentLang;
@@ -126,17 +168,21 @@ export function setUiLang(nextCode) {
   } catch (_) {}
   writeCookie(UI_LANG_KEY, safe);
   applyDocumentLang(safe);
-  listeners.forEach((fn) => {
-    try { fn(safe); } catch (_) {}
-  });
+  notifyListeners();
+  if (!localeCache[safe]) {
+    ensureLocaleLoaded(safe);
+  }
 }
 
 export function t(key, vars = null, langOverride = null) {
   const code = normalizeLang(langOverride) || currentLang;
-  const dict = LOCALES[code] || LOCALES.en;
+  if (!localeCache[code]) {
+    ensureLocaleLoaded(code);
+  }
+  const dict = localeCache[code] || enLocale;
   let str = dict[key];
   if (str === undefined) {
-    str = LOCALES.en[key];
+    str = enLocale[key];
   }
   if (str === undefined) return key;
   if (vars && typeof vars === 'object') {
@@ -146,14 +192,19 @@ export function t(key, vars = null, langOverride = null) {
 }
 
 export function useI18n() {
-  const [lang, setLangState] = useState(currentLang);
+  const [state, setState] = useState(() => ({ lang: currentLang, rev: localeRev }));
 
   useEffect(() => {
-    const onChange = (next) => setLangState(next);
+    const onChange = (nextLang, nextRev) => setState({ lang: nextLang, rev: nextRev });
     listeners.add(onChange);
+    // Sync if an async locale finished loading between initial render and effect mount
+    if (state.lang !== currentLang || state.rev !== localeRev) {
+      setState({ lang: currentLang, rev: localeRev });
+    }
     return () => listeners.delete(onChange);
   }, []);
 
+  const lang = state.lang;
   return {
     lang,
     dir: lang === 'ar' ? 'rtl' : 'ltr',
