@@ -14,7 +14,7 @@ export default function Generator({ onBack, onImportComplete }) {
   const [splitDb, setSplitDb] = useState(true);
   const [targetLanguage, setTargetLanguage] = useState('de');
   const [openrouterKey, setOpenrouterKey] = useState('');
-  const [openrouterModel, setOpenrouterModel] = useState('google/gemini-2.5-flash');
+  const [openrouterModel, setOpenrouterModel] = useState('google/gemini-3.5-flash-lite');
   const [customModel, setCustomModel] = useState('');
   
   // Deployment Settings
@@ -628,7 +628,9 @@ export default function Generator({ onBack, onImportComplete }) {
                   <div className="input-field">
                     <label>Translation Model:</label>
                     <select value={openrouterModel} onChange={(e) => setOpenrouterModel(e.target.value)}>
-                      <option value="google/gemini-2.5-flash">google/gemini-2.5-flash</option>
+                      <option value="google/gemini-2.5-flash-lite">google/gemini-2.5-flash-lite</option>
+                      <option value="google/gemini-3.5-flash-lite">google/gemini-3.5-flash-lite</option>
+                      <option value="google/gemini-3.7-flash">google/gemini-3.7-flash</option>
                       <option value="meta-llama/llama-3.3-70b-instruct">meta-llama/llama-3.3-70b-instruct</option>
                       <option value="qwen/qwen-2.5-72b-instruct">qwen/qwen-2.5-72b-instruct</option>
                       <option value="deepseek/deepseek-chat">deepseek/deepseek-chat</option>

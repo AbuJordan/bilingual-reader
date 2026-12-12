@@ -15,7 +15,9 @@ import {
   RTL_LANGUAGES,
   LANGUAGE_NAMES as languageNames,
   TRANSLATION_MODELS,
+  RETIRED_TRANSLATION_MODELS,
   TTS_MODELS,
+  RETIRED_TTS_MODELS,
   normalizeSlideOrder,
   getEffectiveTransOrder,
   estimateModelLookupPricing,
@@ -857,9 +859,13 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
         parsed.aiReasoningEnabled = false;
       } else if (!parsed.translationModel) {
         parsed.translationModel = 'google/gemini-2.5-flash-lite';
+      } else if (RETIRED_TRANSLATION_MODELS[parsed.translationModel]) {
+        parsed.translationModel = RETIRED_TRANSLATION_MODELS[parsed.translationModel];
       }
       if (!parsed.ttsModel) {
         parsed.ttsModel = 'openai/gpt-audio-mini';
+      } else if (RETIRED_TTS_MODELS[parsed.ttsModel]) {
+        parsed.ttsModel = RETIRED_TTS_MODELS[parsed.ttsModel];
       }
       if (!parsed.chineseVariant) {
         parsed.chineseVariant = 'original';

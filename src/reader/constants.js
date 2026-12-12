@@ -38,20 +38,29 @@ export const LANGUAGE_NAMES = {
 };
 
 export const TRANSLATION_MODELS = [
-  { id: 'google/gemini-2.5-flash', name: 'Gemini 2.5 Flash ($0.30/$2.50 per 1M)', short: 'Gemini 2.5 Flash', inPerM: 0.30, outPerM: 2.50, supportsReasoning: true },
   { id: 'google/gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash Lite ($0.10/$0.40 per 1M)', short: 'Gemini 2.5 Flash Lite', inPerM: 0.10, outPerM: 0.40, supportsReasoning: true },
-  { id: 'deepseek/deepseek-chat', name: 'DeepSeek-V3 ($0.14/$0.28 per 1M)', short: 'DeepSeek-V3', inPerM: 0.14, outPerM: 0.28, supportsReasoning: false },
-  { id: 'meta-llama/llama-3.3-70b-instruct', name: 'Llama 3.3 70B ($0.12/$0.30 per 1M)', short: 'Llama 3.3 70B', inPerM: 0.12, outPerM: 0.30, supportsReasoning: false },
-  { id: 'qwen/qwen-2.5-72b-instruct', name: 'Qwen 2.5 72B ($0.35/$0.40 per 1M)', short: 'Qwen 2.5 72B', inPerM: 0.35, outPerM: 0.40, supportsReasoning: false },
-  { id: 'anthropic/claude-3.5-haiku', name: 'Claude 3.5 Haiku ($0.80/$4.00 per 1M)', short: 'Claude 3.5 Haiku', inPerM: 0.80, outPerM: 4.00, supportsReasoning: false },
+  { id: 'google/gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite ($0.30/$2.50 per 1M)', short: 'Gemini 3.5 Flash Lite', inPerM: 0.30, outPerM: 2.50, supportsReasoning: true },
+  { id: 'google/gemini-3.7-flash', name: 'Gemini 3.7 Flash ($0.75/$3.75 per 1M)', short: 'Gemini 3.7 Flash', inPerM: 0.75, outPerM: 3.75, supportsReasoning: true },
+  { id: 'deepseek/deepseek-chat', name: 'DeepSeek-V3 ($0.32/$0.89 per 1M)', short: 'DeepSeek-V3', inPerM: 0.32, outPerM: 0.89, supportsReasoning: false },
+  { id: 'meta-llama/llama-3.3-70b-instruct', name: 'Llama 3.3 70B ($0.59/$0.79 per 1M)', short: 'Llama 3.3 70B', inPerM: 0.59, outPerM: 0.79, supportsReasoning: false },
+  { id: 'qwen/qwen-2.5-72b-instruct', name: 'Qwen 2.5 72B ($0.36/$0.40 per 1M)', short: 'Qwen 2.5 72B', inPerM: 0.36, outPerM: 0.40, supportsReasoning: false },
+  { id: 'anthropic/claude-haiku-5.5', name: 'Claude Haiku 5.5 ($0.10/$0.50 per 1M)', short: 'Claude Haiku 5.5', inPerM: 0.10, outPerM: 0.50, supportsReasoning: false },
 ];
+
+export const RETIRED_TRANSLATION_MODELS = {
+  'google/gemini-2.5-flash': 'google/gemini-3.5-flash-lite',
+  'anthropic/claude-3.5-haiku': 'anthropic/claude-haiku-5.5',
+};
 
 export const TTS_MODELS = [
   { id: 'openai/gpt-audio-mini', short: 'GPT Audio Mini', desc: 'Fast & natural voice (Recommended)', inPerM: 0.60, audioOutPerM: 20.00, estPerMin: 0.024 },
   { id: 'openai/gpt-audio', short: 'GPT Audio (HD)', desc: 'Highest studio voice quality', inPerM: 2.50, audioOutPerM: 64.00, estPerMin: 0.078 },
-  { id: 'openai/gpt-4o-mini-audio-preview', short: 'GPT-4o Mini Audio', desc: 'Legacy compact audio model', inPerM: 0.15, audioOutPerM: 20.00, estPerMin: 0.024 },
-  { id: 'openai/gpt-4o-audio-preview', short: 'GPT-4o Audio', desc: 'Legacy full audio model', inPerM: 2.50, audioOutPerM: 80.00, estPerMin: 0.096 },
 ];
+
+export const RETIRED_TTS_MODELS = {
+  'openai/gpt-4o-mini-audio-preview': 'openai/gpt-audio-mini',
+  'openai/gpt-4o-audio-preview': 'openai/gpt-audio',
+};
 
 export const normalizeSlideOrder = (order, fallback) => {
   if (!Array.isArray(order)) return [...fallback];
