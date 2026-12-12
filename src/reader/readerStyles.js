@@ -6,7 +6,7 @@ export const READER_THEMES = {
   light: { bg: '#ffffff', text: '#1a1a1a', muted: '#666', border: '#ccc' },
   sepia: { bg: '#f4ecd8', text: '#5b4636', muted: '#8c7a6b', border: '#d3c1ad' },
   dark: { bg: '#1c2026', text: '#e2e8f0', muted: '#94a3b8', border: '#334155' },
-  obsidian: { bg: '#000000', text: '#a0a0a0', muted: '#525252', border: '#262626' },
+  obsidian: { bg: '#000000', text: '#d4d4d8', muted: '#8a8a93', border: '#262626' },
 };
 
 export const buildReaderIframeCss = ({ settings, currentTheme, isMobile, isBookRtl, isEink }) => {
@@ -27,6 +27,17 @@ export const buildReaderIframeCss = ({ settings, currentTheme, isMobile, isBookR
 
       html, body, p, span, div, w, h1, h2, h3, h4, h5, h6, blockquote, a, em, strong, .src, .trans, .bilingual-pair, [class*="src"], [class*="trans"] {
         font-family: ${fontFamily} !important;
+      }
+
+      /* Override publisher-hardcoded text colors (e.g. p { color: #000 }) so Dark/Obsidian/Sepia themes remain readable */
+      body, p, div, section, article, blockquote, li, dd, dt, td, th,
+      h1, h2, h3, h4, h5, h6, span, w, em, strong, b, i, u, small, cite, q,
+      .bilingual-pair, .src {
+        color: ${currentTheme.text} !important;
+      }
+
+      a:not([data-footnote]):not(.footnote-ref):not(._idFootnoteLink) {
+        color: ${theme === 'dark' || theme === 'obsidian' ? '#e58e73' : '#B44B2A'} !important;
       }
 
       html, body {
@@ -106,7 +117,7 @@ export const buildReaderIframeCss = ({ settings, currentTheme, isMobile, isBookR
         margin-right: 0.3em !important;
       }
       span.src {
-        color: inherit !important;
+        color: ${currentTheme.text} !important;
         cursor: pointer !important;
         transition: background-color 0.15s ease, border-radius 0.15s ease;
       }
