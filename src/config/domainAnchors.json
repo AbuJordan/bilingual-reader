@@ -1,0 +1,5 @@
+{
+  "magic": ["zauber", "wizard", "magisch", "wand"],
+  "emotion": ["angst", "fear", "traurig", "happy"],
+  "narrative": ["sagen", "say", "sprechen", "speak"]
+}

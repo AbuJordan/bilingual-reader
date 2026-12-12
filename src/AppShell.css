@@ -1,0 +1,441 @@
+/* Theme 1: Tactile Editorial App Shell */
+.app-shell-wrapper {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background-color: #F7F5F0;
+  color: #18181B;
+}
+
+.app-shell-wrapper.in-reader {
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-height: 100vh !important;
+  max-height: 100dvh !important;
+  overflow: hidden !important;
+}
+
+.app-main-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-shell-wrapper.in-reader .app-main-content {
+  height: 100% !important;
+  max-height: 100% !important;
+  overflow: hidden !important;
+  flex: 1;
+}
+
+body.in-reader-mode {
+  overflow: hidden !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+  position: fixed !important;
+  width: 100% !important;
+}
+
+body.in-book-detail-mode {
+  overflow: hidden !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-height: 100vh !important;
+  max-height: 100dvh !important;
+}
+
+body.in-book-detail-mode .app-shell-wrapper {
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-height: 100vh !important;
+  max-height: 100dvh !important;
+  overflow: hidden !important;
+}
+
+body.in-book-detail-mode .app-main-content {
+  flex: 1 !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+
+/* Header Language Selector & Safe RTL Isolation */
+.be-header-lang-select {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid #18181B;
+  border-radius: 2px;
+  background: #EFECE4;
+  color: #18181B;
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.be-header-lang-select:hover {
+  background: #18181B;
+  color: #F7F5F0;
+}
+
+/* Keep EPUB rendering surface strictly controlled by the book's own language, never flipped by UI RTL */
+html[dir="rtl"] .reader-workspace,
+html[dir="rtl"] .epub-viewer {
+  direction: ltr;
+}
+
+@media (max-width: 768px) {
+  .be-header-lang-select {
+    display: none;
+  }
+}
+
+/* Unified Top Navigation Header */
+.app-top-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0.7rem 1.5rem;
+  background: #F7F5F0;
+  border-bottom: 2px solid #18181B;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.desktop-header-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-shrink: 0;
+}
+
+.desktop-header-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 2px;
+}
+
+.desktop-header-title {
+  font-family: 'Newsreader', Georgia, 'Times New Roman', serif;
+  font-size: 1.24rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: #18181B;
+}
+
+.desktop-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.nav-link-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: #52525B;
+  padding: 0.42rem 0.82rem;
+  border-radius: 2px;
+  font-size: 0.86rem;
+  font-weight: 500;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.nav-link-btn:hover {
+  color: #18181B;
+  background: #EFECE4;
+}
+
+.nav-link-btn.active {
+  color: #B44B2A;
+  background: #EFECE4;
+  border-color: #18181B;
+  font-weight: 600;
+}
+
+.header-right-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+/* Web App Responsive Brand & Mobile Header AI Credits */
+.web-brand-short {
+  display: none;
+}
+
+.web-mobile-header-credits {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.web-mobile-credits-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 2px;
+  background: #EFECE4;
+  border: 1px solid #18181B;
+  color: #18181B;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.web-mobile-credits-label {
+  color: #52525B;
+  font-weight: 600;
+  font-size: 0.7rem;
+}
+
+.web-mobile-credits-val {
+  color: #B44B2A;
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+
+.web-credits-sync-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 2px;
+  border: 1px solid #18181B;
+  background: #EFECE4;
+  color: #18181B;
+  font-size: 0.9rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.web-credits-sync-btn:hover:not(:disabled) {
+  background: #18181B;
+  color: #F7F5F0;
+}
+
+.web-credits-sync-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+@keyframes beSpinSync {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.web-credits-sync-btn.syncing {
+  animation: beSpinSync 0.8s linear infinite;
+}
+
+/* Bookstore Single Top Ribbon Center Language Pills */
+.app-top-header.is-store-ribbon {
+  gap: 8px;
+}
+
+.app-top-header.is-store-ribbon .desktop-header-brand {
+  gap: 0.45rem;
+}
+
+.store-ribbon-lang-group {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.store-ribbon-lang-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 3px 9px;
+  border-radius: 2px;
+  background: #EFECE4;
+  border: 1px solid #18181B;
+  color: #18181B;
+  cursor: pointer;
+  font-family: inherit;
+  min-width: 0;
+}
+
+.store-ribbon-lang-pill:hover {
+  border-color: #B44B2A;
+}
+
+.store-ribbon-lang-label {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #B44B2A;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.store-ribbon-lang-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 1px;
+  max-width: 100%;
+}
+
+.store-ribbon-flag {
+  width: 15px;
+  height: 11px;
+  border-radius: 1px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.store-ribbon-lang-val {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #18181B;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 78px;
+}
+
+.store-ribbon-search-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 2px;
+  background: #EFECE4;
+  border: 1px solid #18181B;
+  color: #B44B2A;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.app-shell-wrapper.is-native-store .app-bottom-nav {
+  display: flex;
+}
+
+.app-shell-wrapper.is-native-store .app-main-content {
+  padding-bottom: 60px;
+}
+
+/* Mobile Bottom Navigation Bar */
+.app-bottom-nav {
+  display: none;
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 60px;
+  background: #F7F5F0;
+  border-top: 2px solid #18181B;
+  z-index: 1000;
+  justify-content: space-around;
+  align-items: center;
+}
+
+.bottom-nav-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: none;
+  border: none;
+  color: #52525B;
+  padding: 6px 0;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.bottom-nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bottom-nav-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.bottom-nav-item.active {
+  color: #B44B2A;
+}
+
+@media (max-width: 780px) {
+  .app-top-header {
+    padding: 0.55rem 0.75rem;
+    gap: 8px;
+  }
+
+  .web-header-brand {
+    gap: 0.42rem;
+  }
+
+  .web-brand-full {
+    display: none;
+  }
+
+  .web-brand-short {
+    display: inline;
+    font-size: 1.24rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  .web-mobile-header-credits {
+    display: inline-flex;
+  }
+
+  .app-top-header.is-store-ribbon {
+    padding: 0.45rem 0.65rem;
+    gap: 6px;
+  }
+
+  .store-ribbon-lang-group {
+    gap: 5px;
+  }
+
+  .store-ribbon-lang-pill {
+    padding: 3px 7px;
+  }
+
+  .store-ribbon-lang-val {
+    font-size: 11px;
+    max-width: 68px;
+  }
+
+  .desktop-nav-links {
+    display: none;
+  }
+
+  .app-bottom-nav {
+    display: flex;
+  }
+
+  .app-main-content {
+    padding-bottom: 62px;
+  }
+}

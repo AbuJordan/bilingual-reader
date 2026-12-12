@@ -1,0 +1,15 @@
+{
+  "appId": "com.bilingualedition.reader",
+  "appName": "Bilingual Edition Reader",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "hostname": "localhost",
+    "allowNavigation": ["*"]
+  },
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": ["badge", "sound", "alert"]
+    }
+  }
+}

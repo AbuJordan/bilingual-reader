@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=4" />
+    <link rel="icon" type="image/png" href="/favicon.png?v=4" />
+    <link rel="apple-touch-icon" href="/bookIcon.png?v=3" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#F7F5F0" />
+    <title>BilingualEdition Reader</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script>
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function(registrations) {
+          for (let registration of registrations) {
+            registration.unregister();
+          }
+        });
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root">
+      <div style="min-height:100vh;width:100%;background:#F7F5F0;color:#18181B;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:'Plus Jakarta Sans',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;">
+        <img src="/logo.svg?v=3" alt="BilingualEdition" style="width:92px;height:92px;margin-bottom:18px;border-radius:2px;" />
+        <div style="font-family:'Newsreader',Georgia,serif;font-size:32px;font-weight:600;letter-spacing:-0.02em;margin-bottom:10px;color:#18181B;">
+          Bilingual<span style="color:#B44B2A;font-style:italic;font-weight:500;">Edition</span>
+        </div>
+        <div style="font-size:15px;line-height:1.55;color:#52525B;max-width:340px;">
+          The Open Ecosystem for reading aligned bilingual books<br />
+          <span style="display:inline-block;margin-top:10px;padding:4px 10px;border:1px solid #18181B;background:#EFECE4;color:#B44B2A;font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;">No Subscription Required</span>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
