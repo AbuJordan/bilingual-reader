@@ -94,6 +94,8 @@ import LocalAudioNoticeModal from './reader/LocalAudioNoticeModal';
 import TocDrawer from './reader/TocDrawer';
 import AiModelPickerModal from './reader/AiModelPickerModal';
 import OnboardingOverlays from './reader/OnboardingOverlays';
+import FloatingTranslationCard from './reader/FloatingTranslationCard';
+import TtsAudioBar, { TtsModelPickerModal } from './reader/TtsAudioBar';
 import {
   extractEpubLookupMeta,
   checkAudiobookAvailability,
@@ -7874,165 +7876,27 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
           )}
 
           {/* Solid Non-Translucent Audio Control Panel - Always Visible */}
-          <div className={`tts-control-bar ${isEinkActive() ? 'is-eink-bar' : ''}`}>
-              {hasAudiobook && (
-                <span
-                  className={`tts-audiobook-pill ${isAudiobookPlaying ? 'is-playing' : ''}`}
-                  title={isAudiobookPlaying ? 'Playing synced audiobook' : 'Synced audiobook attached'}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    fontSize: '0.7rem',
-                    fontWeight: 700,
-                    padding: '3px 7px',
-                    borderRadius: '2px',
-                    background: isAudiobookPlaying ? '#B44B2A' : '#EFECE4',
-                    color: isAudiobookPlaying ? '#FFFFFF' : '#18181B',
-                    border: `1px solid ${isAudiobookPlaying ? '#B44B2A' : '#18181B'}`,
-                    whiteSpace: 'nowrap',
-                    flexShrink: 0,
-                  }}
-                >
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.1"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
-                    <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
-                  </svg>
-                  <span className="tts-audiobook-pill-label">{isAudiobookPlaying ? tr('reader.audiobook') : tr('reader.audio')}</span>
-                </span>
-              )}
-
-              <button
-                type="button"
-                className="tts-gear-btn"
-                onClick={() => setIsTtsModelModalOpen(true)}
-                title="TTS Model & Pricing"
-                aria-label="TTS Model & Pricing"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="3" />
-                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-                </svg>
-              </button>
-
-              <div className="tts-buttons">
-                <button 
-                  className="tts-btn prev" 
-                  onClick={handleTtsPrev} 
-                  disabled={ttsIndex <= 0}
-                  title="Previous Sentence"
-                  aria-label="Previous Sentence"
-                >
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <rect x="4" y="5" width="2.8" height="14" />
-                    <polygon points="20,5 9,12 20,19" />
-                  </svg>
-                </button>
-                
-                <button 
-                  className={`tts-btn play-pause ${ttsState === 'buffering' ? 'loading' : ''}`}
-                  onClick={() => handleTtsPlayPause(false)}
-                  title={ttsState === 'playing' ? 'Pause' : (hasAudiobook ? 'Play Synced Audiobook' : 'Play Chapter')}
-                  aria-label={ttsState === 'playing' ? 'Pause' : 'Play'}
-                >
-                  {ttsState === 'playing' ? (
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                      <rect x="6" y="5" width="4.5" height="14" rx="1" />
-                      <rect x="13.5" y="5" width="4.5" height="14" rx="1" />
-                    </svg>
-                  ) : ttsState === 'buffering' ? (
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
-                      <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-                    </svg>
-                  ) : (
-                    <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" style={{ transform: 'translateX(1.5px)' }} aria-hidden="true">
-                      <path d="M7.5 5.25a1.25 1.25 0 0 1 1.9-.1l10.2 6.75a1.25 1.25 0 0 1 0 2.1l-10.2 6.75a1.25 1.25 0 0 1-1.9-1.05V5.25z" />
-                    </svg>
-                  )}
-                </button>
-                
-                <button 
-                  className="tts-btn stop" 
-                  onClick={stopTts}
-                  disabled={ttsState === 'idle'}
-                  title="Stop Audio"
-                  aria-label="Stop Audio"
-                >
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <rect x="5" y="5" width="14" height="14" rx="1.5" />
-                  </svg>
-                </button>
-                
-                <button 
-                  className="tts-btn next" 
-                  onClick={handleTtsNext} 
-                  disabled={ttsIndex >= chapterSentences.length - 1}
-                  title="Next Sentence"
-                  aria-label="Next Sentence"
-                >
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <polygon points="4,5 15,12 4,19" />
-                    <rect x="17.2" y="5" width="2.8" height="14" />
-                  </svg>
-                </button>
-              </div>
-
-              <div className="tts-divider"></div>
-
-              {/* Speed Dial / Rate Picker */}
-              <div className="tts-speed-dial-container">
-                <button 
-                  className="tts-speed-btn" 
-                  onClick={() => setIsTtsSpeedOpen(prev => !prev)}
-                  title="Playback Speed"
-                >
-                  {ttsPlaybackRate}x
-                </button>
-                
-                {isTtsSpeedOpen && (
-                  <div className="tts-speed-menu glass-panel">
-                    {[0.75, 1.0, 1.25, 1.5, 1.75, 2.0].map((rate) => (
-                      <button
-                        key={rate}
-                        className={`tts-speed-option ${ttsPlaybackRate === rate ? 'active' : ''}`}
-                        onClick={() => {
-                          setTtsPlaybackRate(rate);
-                          setIsTtsSpeedOpen(false);
-                          if (audioRef.current) {
-                            audioRef.current.playbackRate = rate;
-                          }
-                        }}
-                      >
-                        {rate}x
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-
-              {/* Relative chapter progress in bottom right corner (% in Continuous, page X/Y in Page Turn) */}
-              <div className="tts-chapter-page-count" title="Chapter Progress">
-                {readerSettings.readingMode === 'scrolled'
-                  ? `${chapterScrollPercent}%`
-                  : (
-                    <>
-                      <span className="tts-page-word">page </span>
-                      {chapterPageInfo.current}/{chapterPageInfo.total}
-                    </>
-                  )}
-              </div>
-            </div>
+          <TtsAudioBar
+            hasAudiobook={hasAudiobook}
+            isAudiobookPlaying={isAudiobookPlaying}
+            onOpenTtsModelModal={() => setIsTtsModelModalOpen(true)}
+            ttsIndex={ttsIndex}
+            ttsState={ttsState}
+            chapterSentencesLength={chapterSentences.length}
+            handleTtsPrev={handleTtsPrev}
+            handleTtsPlayPause={handleTtsPlayPause}
+            stopTts={stopTts}
+            handleTtsNext={handleTtsNext}
+            ttsPlaybackRate={ttsPlaybackRate}
+            setTtsPlaybackRate={setTtsPlaybackRate}
+            isTtsSpeedOpen={isTtsSpeedOpen}
+            setIsTtsSpeedOpen={setIsTtsSpeedOpen}
+            audioRef={audioRef}
+            readingMode={readerSettings.readingMode}
+            chapterScrollPercent={chapterScrollPercent}
+            chapterPageInfo={chapterPageInfo}
+            tr={tr}
+          />
             
             <div style={{ display: 'none' }}>
               v2.8.0-build-147 | {debugMsg}
@@ -8547,59 +8411,18 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
         </div>
       )}
 
-      {isTtsModelModalOpen && (
-        <div className="dict-model-modal-backdrop" onClick={() => setIsTtsModelModalOpen(false)}>
-          <div className="dict-model-modal" onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>{tr('reader.modal_tts_title')}</h3>
-              <button
-                type="button"
-                onClick={() => setIsTtsModelModalOpen(false)}
-                style={{ background: 'transparent', border: 'none', color: 'inherit', fontSize: '1.5rem', cursor: 'pointer', lineHeight: 1 }}
-                aria-label="Close"
-              >
-                &times;
-              </button>
-            </div>
-            <div style={{ fontSize: '0.76rem', opacity: 0.72, marginBottom: '12px' }}>
-              Estimated cost per minute of spoken audio via OpenRouter (~1,200 audio output tokens/min). Previously played sentences are saved locally as MP3 and replay offline for $0.
-              {audioCacheStats.bookClips > 0 && (
-                <div style={{ marginTop: '6px', fontWeight: 700, opacity: 1 }}>
-                  Saved for this book: {audioCacheStats.bookClips} {audioCacheStats.bookClips === 1 ? 'sentence' : 'sentences'} ({formatAudioBytes(audioCacheStats.bookBytes)})
-                </div>
-              )}
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {TTS_MODELS.map((m) => {
-                const activeTtsId = readerSettings.ttsModel || 'openai/gpt-audio-mini';
-                const isSelected = activeTtsId === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    className={`dict-model-option ${isSelected ? 'active' : ''}`}
-                    onClick={() => {
-                      updateSetting('ttsModel', m.id);
-                      audioCacheRef.current.forEach(url => URL.revokeObjectURL(url));
-                      audioCacheRef.current.clear();
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '8px' }}>
-                      <span style={{ fontWeight: 800, fontSize: '0.92rem' }}>{m.short}</span>
-                      <span style={{ fontSize: '0.8rem', fontWeight: 700, color: isSelected ? '#2563eb' : 'inherit', opacity: isSelected ? 1 : 0.88 }}>
-                        ~${m.estPerMin.toFixed(3)} / min
-                      </span>
-                    </div>
-                    <div style={{ fontSize: '0.74rem', opacity: 0.75 }}>
-                      {m.desc} · ${m.audioOutPerM.toFixed(0)}/1M audio out
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
+      <TtsModelPickerModal
+        isOpen={isTtsModelModalOpen}
+        onClose={() => setIsTtsModelModalOpen(false)}
+        audioCacheStats={audioCacheStats}
+        ttsModel={readerSettings.ttsModel}
+        onSelectTtsModel={(modelId) => {
+          updateSetting('ttsModel', modelId);
+          audioCacheRef.current.forEach((url) => URL.revokeObjectURL(url));
+          audioCacheRef.current.clear();
+        }}
+        tr={tr}
+      />
 
       <AuthModal
         isOpen={isAuthOpen}
@@ -8788,206 +8611,24 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
       )}
 
       {/* Floating Translation Card (v2.0) with DeepL Swipe (v7.1) */}
-      {floatingTranslation && (
-        <div
-          className={`floating-trans-card ${floatingTranslation.isLongSentence ? 'long-sentence-mode' : ''} ${isEinkActive() ? 'is-eink-card' : ''}`}
-          data-theme={readerSettings.theme}
-          style={{
-            left: `${floatingTranslation.x}px`,
-            top: `${floatingTranslation.y}px`,
-            position: 'fixed',
-            transform: floatingTranslation.isAbove ? 'translateY(-100%)' : 'none',
-            zIndex: 3000,
-            width: floatingTranslation.cardWidth ? `${floatingTranslation.cardWidth}px` : 'auto',
-            minWidth: '200px',
-            maxWidth: 'min(500px, 90vw)',
-            maxHeight: floatingTranslation.isLongSentence ? 'calc(100vh / 3)' : '40vh',
-            display: 'flex',
-            flexDirection: 'column',
-            boxSizing: 'border-box'
-          }}
-          onMouseDown={(e) => {
-            e.stopPropagation();
-            transCardSwipedRef.current = false;
-            floatingTranslation.startX = e.clientX;
-          }}
-          onMouseUp={(e) => {
-            e.stopPropagation();
-            const diff = e.clientX - (floatingTranslation.startX || 0);
-            if (Math.abs(diff) > 50) {
-              transCardSwipedRef.current = true;
-              handleCardSwipe(diff);
-            }
-          }}
-          onTouchStart={(e) => {
-            e.stopPropagation();
-            const touch = e.touches[0];
-            floatingTranslation.startX = touch.pageX;
-            transCardTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
-            transCardLongPressTriggeredRef.current = false;
-            transCardSwipedRef.current = false;
-            if (transCardLongPressTimerRef.current) {
-              clearTimeout(transCardLongPressTimerRef.current);
-            }
-            const touchTarget = e.target;
-            const cx = touch.clientX;
-            const cy = touch.clientY;
-            if (touchTarget && touchTarget.closest && touchTarget.closest('.trans-card-content') && floatingTranslation.mode !== 'footnote') {
-              transCardLongPressTimerRef.current = setTimeout(() => {
-                const tappedWord = extractWordFromTransCard(cx, cy, touchTarget);
-                if (tappedWord) {
-                  transCardLongPressTriggeredRef.current = true;
-                  handleTranslationWordLookup(tappedWord);
-                }
-              }, 500);
-            }
-          }}
-          onTouchMove={(e) => {
-            e.stopPropagation();
-            if (transCardLongPressTimerRef.current && e.touches[0]) {
-              const dx = Math.abs(e.touches[0].clientX - transCardTouchStartRef.current.x);
-              const dy = Math.abs(e.touches[0].clientY - transCardTouchStartRef.current.y);
-              if (dx > 12 || dy > 12) {
-                clearTimeout(transCardLongPressTimerRef.current);
-                transCardLongPressTimerRef.current = null;
-              }
-            }
-          }}
-          onTouchEnd={(e) => {
-            e.stopPropagation();
-            if (transCardLongPressTimerRef.current) {
-              clearTimeout(transCardLongPressTimerRef.current);
-              transCardLongPressTimerRef.current = null;
-            }
-            if (transCardLongPressTriggeredRef.current) {
-              return;
-            }
-            const diff = e.changedTouches[0].pageX - (floatingTranslation.startX || 0);
-            if (Math.abs(diff) > 50) {
-              transCardSwipedRef.current = true;
-              handleCardSwipe(diff);
-            }
-          }}
-          onClick={() => {
-            if (transCardLongPressTriggeredRef.current) {
-              transCardLongPressTriggeredRef.current = false;
-              return;
-            }
-            if (transCardSwipedRef.current) {
-              transCardSwipedRef.current = false;
-              return;
-            }
-            setFloatingTranslation(null);
-          }}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (floatingTranslation.mode === 'footnote') return;
-            const tappedWord = extractWordFromTransCard(e.clientX, e.clientY, e.target);
-            if (tappedWord) {
-              handleTranslationWordLookup(tappedWord);
-            }
-          }}
-        >
-          <div 
-            className="trans-card-content" 
-            ref={cardContentRef} 
-            style={{ 
-              minHeight: (!floatingTranslation.machineHtml && floatingTranslation.mode === 'machine') ? `${lastCardHeight}px` : 'auto',
-              minWidth: (!floatingTranslation.machineHtml && floatingTranslation.mode === 'machine') ? `${lastCardWidth}px` : 'auto'
-            }}
-          >
-            {floatingTranslation.mode === 'footnote' ? (
-              <div 
-                className="trans-text footnote-text" 
-                style={{ 
-                  whiteSpace: 'pre-wrap', 
-                  wordBreak: 'break-word', 
-                  userSelect: 'text',
-                  fontSize: '0.98rem',
-                  lineHeight: '1.55'
-                }}
-              >
-                {floatingTranslation.html}
-              </div>
-            ) : floatingTranslation.mode === 'human' ? (
-              <div className="trans-text" dangerouslySetInnerHTML={{ __html: floatingTranslation.html }}></div>
-            ) : floatingTranslation.mode === 'explain' ? (
-              <div className="trans-text">
-                {floatingTranslation.explainHtml ? (
-                  <div dangerouslySetInnerHTML={{ __html: floatingTranslation.explainHtml }}></div>
-                ) : (
-                  <div className="loading-dots">Asking Gemini...</div>
-                )}
-              </div>
-            ) : (
-              <div className="trans-text">
-                {floatingTranslation.machineHtml ? (
-                  <div dangerouslySetInnerHTML={{ __html: floatingTranslation.machineHtml }}></div>
-                ) : (
-                  <div className="loading-dots">Asking OpenRouter...</div>
-                )}
-              </div>
-            )}
-          </div>
-          
-          <div className="trans-card-footer">
-            {floatingTranslation.mode === 'footnote' ? (
-              <>
-                <div className="trans-dots" style={{ visibility: 'hidden' }}></div>
-                <div className="trans-mode-label-container">
-                  <span className="footnote-badge">Original</span>
-                  <span className="trans-mode-label footnote-label">📖 Footnote</span>
-                </div>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className={`trans-star-btn ${floatingTranslation.isStarred ? 'starred' : ''}`}
-                  title={floatingTranslation.isStarred ? 'Remove highlight star' : 'Star word (keep highlighted & save to Word History)'}
-                  aria-label={floatingTranslation.isStarred ? 'Remove star' : 'Star word'}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleToggleStarWord(floatingTranslation);
-                  }}
-                >
-                  {floatingTranslation.isStarred ? '★' : '☆'}
-                </button>
-                <div className="trans-dots">
-                  {getEffectiveTransOrder(
-                    readerSettings.transSlideOrder,
-                    Boolean(isMachineTranslated || floatingTranslation.isAi)
-                  ).map((slideId) => (
-                    <span
-                      key={slideId}
-                      className={`dot ${floatingTranslation.mode === slideId ? 'active' : ''}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (slideId === floatingTranslation.mode) return;
-                        if (slideId === 'explain') handleExplainFetch(floatingTranslation);
-                        else if (slideId === 'machine') fetchMachineTranslation(floatingTranslation);
-                        setFloatingTranslation((prev) => (prev ? { ...prev, mode: slideId } : null));
-                      }}
-                    ></span>
-                  ))}
-                </div>
-                <div className="trans-mode-label-container">
-                  <span className="trans-mode-label">
-                    {floatingTranslation.mode === 'human'
-                      ? (isMachineTranslated || floatingTranslation.isAi
-                          ? 'AI Translation'
-                          : 'Professional Human Translation')
-                      : floatingTranslation.mode === 'machine'
-                        ? `AI Translation (${TRANSLATION_MODELS.find(m => m.id === (readerSettings.translationModel || 'google/gemini-2.5-flash-lite'))?.short || 'Gemini 2.5 Flash Lite'})`
-                        : 'Source Language Explanation'}
-                  </span>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      <FloatingTranslationCard
+        floatingTranslation={floatingTranslation}
+        setFloatingTranslation={setFloatingTranslation}
+        readerSettings={readerSettings}
+        isMachineTranslated={isMachineTranslated}
+        cardContentRef={cardContentRef}
+        lastCardHeight={lastCardHeight}
+        lastCardWidth={lastCardWidth}
+        transCardSwipedRef={transCardSwipedRef}
+        transCardTouchStartRef={transCardTouchStartRef}
+        transCardLongPressTimerRef={transCardLongPressTimerRef}
+        transCardLongPressTriggeredRef={transCardLongPressTriggeredRef}
+        handleCardSwipe={handleCardSwipe}
+        handleTranslationWordLookup={handleTranslationWordLookup}
+        handleToggleStarWord={handleToggleStarWord}
+        handleExplainFetch={handleExplainFetch}
+        fetchMachineTranslation={fetchMachineTranslation}
+      />
 
       {/* TOC Overlay */}
       <TocDrawer
