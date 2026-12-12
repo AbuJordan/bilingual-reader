@@ -90,6 +90,10 @@ import {
 } from '../services/OfflineDictionaryService';
 import DictionaryManagerModal from './DictionaryManagerModal';
 import AudiobookAttachModal from './AudiobookAttachModal';
+import LocalAudioNoticeModal from './reader/LocalAudioNoticeModal';
+import TocDrawer from './reader/TocDrawer';
+import AiModelPickerModal from './reader/AiModelPickerModal';
+import OnboardingOverlays from './reader/OnboardingOverlays';
 import {
   extractEpubLookupMeta,
   checkAudiobookAvailability,
@@ -8575,131 +8579,18 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
       />
 
       {/* First-Play Local Audio Folder / Offline Audio Notice Dialog */}
-      {showPersistentAudioNotice && (
-        <div className="dict-model-modal-backdrop" onClick={() => setShowPersistentAudioNotice(false)}>
-          <div className="dict-model-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '430px' }}>
-            {localAudioFolder.supported && !localAudioFolder.connected ? (
-              <>
-                <h3 style={{ margin: '0 0 10px 0', fontSize: '1.05rem', fontWeight: 800 }}>
-                  {localAudioFolder.needsReconnect
-                    ? tr('reader.modal_audio_reconnect')
-                    : tr('reader.modal_audio_save')}
-                </h3>
-                <p style={{ margin: '0 0 14px 0', fontSize: '0.88rem', lineHeight: 1.5, opacity: 0.92 }}>
-                  {localAudioFolder.needsReconnect ? (
-                    <>
-                      Your browser needs one-click permission to resume saving and playing real audio files in{' '}
-                      <strong>{localAudioFolder.folderName}</strong>.
-                    </>
-                  ) : (
-                    <>
-                      You are paying AI Credits for audio narration. Connect a local folder once so all generated TTS audio and audiobooks are saved as <strong>real files on your hard drive</strong> and can never disappear if your browser cache is cleared.
-                    </>
-                  )}
-                </p>
-                {localFolderError && (
-                  <div style={{ marginBottom: '12px', padding: '8px 10px', borderRadius: '6px', background: 'rgba(239, 68, 68, 0.14)', border: '1px solid rgba(239, 68, 68, 0.4)', color: '#fca5a5', fontSize: '0.8rem' }}>
-                    {localFolderError}
-                  </div>
-                )}
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    disabled={isConnectingFolder}
-                    onClick={() => {
-                      try { localStorage.setItem('be_seen_local_folder_prompt', '1'); } catch (_) {}
-                      setShowPersistentAudioNotice(false);
-                      handleTtsPlayPause(true);
-                    }}
-                    style={{
-                      padding: '9px 14px',
-                      borderRadius: '8px',
-                      border: '1px solid var(--glass-border)',
-                      background: 'transparent',
-                      color: 'inherit',
-                      fontWeight: 600,
-                      fontSize: '0.84rem',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {tr('reader.modal_not_now')}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isConnectingFolder}
-                    onClick={async () => {
-                      setIsConnectingFolder(true);
-                      setLocalFolderError('');
-                      try {
-                        await connectLocalAudioFolder({ pickNew: !localAudioFolder.needsReconnect });
-                        await refreshLocalFolderStatus();
-                        try { localStorage.setItem('be_seen_local_folder_prompt', '1'); } catch (_) {}
-                        setShowPersistentAudioNotice(false);
-                        handleTtsPlayPause(true);
-                      } catch (err) {
-                        if (err?.name !== 'AbortError') {
-                          setLocalFolderError(err?.message || 'Could not connect local folder.');
-                        }
-                      } finally {
-                        setIsConnectingFolder(false);
-                      }
-                    }}
-                    style={{
-                      padding: '9px 18px',
-                      borderRadius: '8px',
-                      border: 'none',
-                      background: '#B44B2A',
-                      color: '#FFFFFF',
-                      fontWeight: 800,
-                      fontSize: '0.86rem',
-                      cursor: isConnectingFolder ? 'wait' : 'pointer',
-                    }}
-                  >
-                    {isConnectingFolder
-                      ? tr('reader.modal_connecting')
-                      : localAudioFolder.needsReconnect
-                        ? `"${localAudioFolder.folderName}"`
-                        : tr('reader.modal_connect_folder')}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <h3 style={{ margin: '0 0 10px 0', fontSize: '1.05rem', fontWeight: 800 }}>
-                  {tr('reader.modal_offline_audio')}
-                </h3>
-                <p style={{ margin: '0 0 16px 0', fontSize: '0.88rem', lineHeight: 1.5, opacity: 0.92 }}>
-                  {localAudioFolder.isNative
-                    ? 'Generated audio is automatically saved as real files on your device for free offline replay. To move a book with all audio included, long-press the book in your Library and tap Export.'
-                    : 'Generated audio is automatically saved offline with your book for free replay. To back up or move a book with all audio included, long-press the book in your Library and tap Export.'}
-                </p>
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      try { localStorage.setItem('be_seen_persistent_audio_notice', '1'); } catch (_) {}
-                      setShowPersistentAudioNotice(false);
-                      handleTtsPlayPause(true);
-                    }}
-                    style={{
-                      padding: '9px 18px',
-                      borderRadius: '8px',
-                      border: 'none',
-                      background: '#B44B2A',
-                      color: '#FFFFFF',
-                      fontWeight: 800,
-                      fontSize: '0.88rem',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {tr('reader.modal_got_it_play')}
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      <LocalAudioNoticeModal
+        isOpen={showPersistentAudioNotice}
+        onClose={() => setShowPersistentAudioNotice(false)}
+        localAudioFolder={localAudioFolder}
+        localFolderError={localFolderError}
+        setLocalFolderError={setLocalFolderError}
+        isConnectingFolder={isConnectingFolder}
+        setIsConnectingFolder={setIsConnectingFolder}
+        refreshLocalFolderStatus={refreshLocalFolderStatus}
+        onContinuePlay={() => handleTtsPlayPause(true)}
+        tr={tr}
+      />
 
       {/* Task 2: Offline Dictionary Download & Manager Modal */}
       <DictionaryManagerModal
@@ -9070,101 +8961,19 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
       )}
 
       {/* TOC Overlay */}
-      {isTocOpen && (
-        <div className="toc-overlay" onClick={() => setIsTocOpen(false)}>
-          <div className="toc-panel glass-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="toc-header">
-              <h3>Table of Contents</h3>
-              <button className="close-toc" onClick={() => setIsTocOpen(false)}>&times;</button>
-            </div>
-            <div className="toc-list" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
-              {(() => {
-                const renderItems = (items, depth = 0) => {
-                  if (!items || !Array.isArray(items) || items.length === 0) return null;
-                  return items.map((item, index) => {
-                    const cleanLabel = item.label ? item.label.replace(/[\n\r\t]+/g, ' ').trim() : `Chapter ${index + 1}`;
-                    return (
-                      <React.Fragment key={`${depth}-${index}`}>
-                        <div
-                          className="toc-item"
-                          style={{
-                            paddingLeft: `${16 + depth * 16}px`,
-                            cursor: 'pointer',
-                            paddingTop: '10px',
-                            paddingBottom: '10px'
-                          }}
-                          onClick={() => {
-                            if (renditionRef.current && item.href) {
-                              try {
-                                const book = renditionRef.current.book;
-                                if (book && book.spine) {
-                                  const sec = book.spine.get(item.href);
-                                  let targetIdx = sec && typeof sec.index === 'number' ? sec.index : -1;
-                                  if (targetIdx === -1 && book.spine.spineItems) {
-                                    const normTarget = normalizeHref(item.href);
-                                    targetIdx = book.spine.spineItems.findIndex(s => s.href && normalizeHref(s.href) === normTarget);
-                                  }
-                                  if (targetIdx !== -1) {
-                                    lastAppendedIndexRef.current = targetIdx;
-                                    appendedSectionsRef.current.clear();
-                                    appendedSectionsRef.current.add(targetIdx);
-                                  }
-                                }
-                                const isBookRtlNow = isRtl || ['ar', 'he', 'fa', 'ur'].includes(bookLanguageRef.current);
-                                let displayTarget = item.href;
-                                // In RTL paginated chapters, epub.js's moveTo(#fragment) subtracts view width
-                                // and lands on the last page of the chapter. Strip redundant #fragment when
-                                // navigating to a chapter file that isn't shared by multiple TOC entries.
-                                if (isBookRtlNow && !isMobile && readerSettingsRef.current?.readingMode !== 'scrolled' && displayTarget.includes('#')) {
-                                  const baseHref = displayTarget.split('#')[0];
-                                  const sameFileCount = (toc || []).filter((t) => t?.href && t.href.split('#')[0] === baseHref).length;
-                                  if (sameFileCount <= 1) {
-                                    displayTarget = baseHref;
-                                  }
-                                }
-                                const dispPromise = renditionRef.current.display(displayTarget);
-                                if (isBookRtlNow && !isMobile && readerSettingsRef.current?.readingMode !== 'scrolled' && dispPromise && typeof dispPromise.then === 'function') {
-                                  dispPromise.then(() => {
-                                    const resetRtlChapterStart = () => {
-                                      const mgr = renditionRef.current?.manager;
-                                      const c = mgr?.container || viewerRef.current?.querySelector('.epub-container');
-                                      if (!c) return;
-                                      const mgrDir = mgr?.settings?.direction || c.getAttribute('dir');
-                                      if (mgrDir === 'rtl') {
-                                        const startX = mgr?.settings?.rtlScrollType === 'default'
-                                          ? Math.max(0, c.scrollWidth - c.clientWidth)
-                                          : 0;
-                                        c.scrollLeft = startX;
-                                      } else {
-                                        c.scrollLeft = Math.max(0, c.scrollWidth - c.clientWidth);
-                                      }
-                                      try { renditionRef.current?.reportLocation?.(); } catch (_) {}
-                                    };
-                                    resetRtlChapterStart();
-                                    requestAnimationFrame(resetRtlChapterStart);
-                                    setTimeout(resetRtlChapterStart, 80);
-                                  }).catch(() => {});
-                                }
-                              } catch (e) {
-                                console.warn("TOC navigation error:", e);
-                              }
-                            }
-                            setIsTocOpen(false);
-                          }}
-                        >
-                          {cleanLabel}
-                        </div>
-                        {item.subitems && item.subitems.length > 0 && renderItems(item.subitems, depth + 1)}
-                      </React.Fragment>
-                    );
-                  });
-                };
-                return renderItems(toc);
-              })()}
-            </div>
-          </div>
-        </div>
-      )}
+      <TocDrawer
+        isOpen={isTocOpen}
+        onClose={() => setIsTocOpen(false)}
+        toc={toc}
+        renditionRef={renditionRef}
+        viewerRef={viewerRef}
+        lastAppendedIndexRef={lastAppendedIndexRef}
+        appendedSectionsRef={appendedSectionsRef}
+        isRtl={isRtl}
+        bookLanguageRef={bookLanguageRef}
+        isMobile={isMobile}
+        readerSettingsRef={readerSettingsRef}
+      />
       {isSettingsOpen && (
         <div className="settings-panel-overlay" onClick={() => setIsSettingsOpen(false)}>
           <div className="settings-panel glass-panel" onClick={(e) => e.stopPropagation()}>
@@ -9718,196 +9527,27 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
       )}
 
       {/* AI Model & Reasoning Picker Modal (shared across PC Desktop, Mobile Web, and Android) */}
-      {isDictModelModalOpen && (
-        <div className="dict-model-modal-backdrop" onClick={() => setIsDictModelModalOpen(false)}>
-          <div className="dict-model-modal" onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
-              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>{tr('reader.modal_reasoning_title')}</h3>
-              <button
-                type="button"
-                onClick={() => setIsDictModelModalOpen(false)}
-                style={{ background: 'transparent', border: 'none', color: 'inherit', fontSize: '1.5rem', cursor: 'pointer', lineHeight: 1 }}
-                aria-label="Close"
-              >
-                &times;
-              </button>
-            </div>
+      <AiModelPickerModal
+        isOpen={isDictModelModalOpen}
+        onClose={() => setIsDictModelModalOpen(false)}
+        readerSettings={readerSettings}
+        updateSetting={updateSetting}
+        tr={tr}
+      />
 
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '12px',
-                padding: '10px 12px',
-                borderRadius: '10px',
-                border: '1.5px solid rgba(128,128,128,0.25)',
-                marginBottom: '14px',
-              }}
-            >
-              <div>
-                <div style={{ fontSize: '0.9rem', fontWeight: 700 }}>{tr('reader.modal_reasoning_label')}</div>
-                <div style={{ fontSize: '0.75rem', opacity: 0.72, marginTop: '2px' }}>
-                  {Boolean(readerSettings.aiReasoningEnabled)
-                    ? tr('reader.modal_reasoning_on')
-                    : tr('reader.modal_reasoning_off')}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => { updateSetting('aiReasoningEnabled', !Boolean(readerSettings.aiReasoningEnabled)); updateSetting('aiModelUserSet', true); }}
-                style={{
-                  padding: '6px 14px',
-                  borderRadius: '999px',
-                  border: 'none',
-                  fontWeight: 800,
-                  fontSize: '0.8rem',
-                  cursor: 'pointer',
-                  flexShrink: 0,
-                  background: Boolean(readerSettings.aiReasoningEnabled) ? '#2563eb' : 'rgba(128,128,128,0.3)',
-                  color: Boolean(readerSettings.aiReasoningEnabled) ? '#ffffff' : 'inherit',
-                }}
-              >
-                {Boolean(readerSettings.aiReasoningEnabled) ? tr('reader.modal_on') : tr('reader.modal_off')}
-              </button>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {TRANSLATION_MODELS.map((m) => {
-                const activeId = readerSettings.translationModel || 'google/gemini-2.5-flash-lite';
-                const isSelected = activeId === m.id;
-                const est = estimateModelLookupPricing(m, Boolean(readerSettings.aiReasoningEnabled));
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    className={`dict-model-option ${isSelected ? 'active' : ''}`}
-                    onClick={() => { updateSetting('translationModel', m.id); updateSetting('aiModelUserSet', true); }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '8px' }}>
-                      <span style={{ fontWeight: 800, fontSize: '0.92rem' }}>{m.short}</span>
-                      <span style={{ fontSize: '0.78rem', fontWeight: 700, color: isSelected ? '#2563eb' : 'inherit', opacity: isSelected ? 1 : 0.85 }}>
-                        ~{est.perCent} lookups / 1¢
-                      </span>
-                    </div>
-                    <div style={{ fontSize: '0.74rem', opacity: 0.72 }}>
-                      {est.effectiveOutLabel}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Task 6: One-Time Sample Book Notice Dialog -> triggers Task 4 Ghost Hand Live Tutorial */}
-      {sampleGuidePhase === 'intro' && (
-        <div className="be-sample-modal-backdrop" role="dialog" aria-modal="true" aria-label="Sample Book Notice">
-          <div className="be-sample-modal-card">
-            <div className="be-sample-modal-badge">{tr('reader.sample_badge')}</div>
-            <h3 className="be-sample-modal-title">The Murder of Roger Ackroyd</h3>
-            <p className="be-sample-modal-text">
-              This book was created using our alignment tool from 2 separately published public domain epubs. Keep in mind that this sample is designed for French Speakers learning English. More samples will be added later.
-            </p>
-            <div className="be-sample-modal-actions">
-              <button
-                type="button"
-                className="be-sample-btn-primary"
-                onClick={runGhostHandTutorial}
-              >
-                {tr('reader.sample_ok')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Task 4: Ghost Hand Interactive Tutorial Overlay (directly on live book text & panels) */}
-      {ghostHand.active && (
-        <>
-          <div className="be-ghost-caption-bar" role="status" aria-live="polite">
-            <span className="be-ghost-caption-dot" aria-hidden="true" />
-            <span className="be-ghost-caption-text">{ghostHand.caption}</span>
-            <button type="button" className="be-ghost-skip-btn" onClick={stopGhostHandTutorial}>
-              {tr('reader.sample_skip')}
-            </button>
-          </div>
-
-          {ghostHand.rippleKey > 0 && (
-            <div
-              key={ghostHand.rippleKey}
-              className={`be-ghost-ripple ${ghostHand.longPressing ? 'is-longpress' : ''}`}
-              style={{ left: `${ghostHand.rippleX}px`, top: `${ghostHand.rippleY}px` }}
-              aria-hidden="true"
-            />
-          )}
-
-          <div
-            className={`be-ghost-hand-cursor ${ghostHand.pressing ? 'is-pressing' : ''} ${ghostHand.longPressing ? 'is-longpress' : ''}`}
-            style={{
-              left: `${ghostHand.x}px`,
-              top: `${ghostHand.y}px`,
-              transitionDuration: `${ghostHand.transitionMs}ms`,
-            }}
-            aria-hidden="true"
-          >
-            {ghostHand.longPressing && <span className="be-ghost-hold-ring" />}
-            <svg width="46" height="46" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path
-                d="M19.5 6.5C17.8 6.5 16.5 7.8 16.5 9.5V24.2L13.2 21.4C11.8 20.2 9.7 20.4 8.5 21.8C7.4 23.1 7.6 25.1 8.9 26.2L17.9 34.8C19.8 36.6 22.3 37.6 24.9 37.6H29.2C34.5 37.6 38.8 33.3 38.8 28V20.5C38.8 18.8 37.5 17.5 35.8 17.5C34.9 17.5 34.1 17.9 33.5 18.5C33.2 17.1 32 16 30.5 16C29.4 16 28.4 16.6 27.9 17.4C27.4 16 26.1 15 24.5 15C23.7 15 23 15.3 22.5 15.7V9.5C22.5 7.8 21.2 6.5 19.5 6.5Z"
-                fill="rgba(255, 255, 255, 0.9)"
-                stroke="#0f172a"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </div>
-        </>
-      )}
-
-      {/* Task 3: Full Book Download & Upgrade Progress Overlay */}
-      {(sampleUpgradeProgress.active || sampleUpgradeProgress.error) && (
-        <div className="be-sample-modal-backdrop" role="dialog" aria-modal="true" aria-label="Downloading Full Book">
-          <div className="be-sample-modal-card">
-            <div className="be-sample-modal-badge">{tr('reader.sample_full_badge')}</div>
-            <h3 className="be-sample-modal-title">
-              {sampleUpgradeProgress.error ? tr('reader.sample_dl_failed') : tr('reader.sample_dl_title')}
-            </h3>
-            {sampleUpgradeProgress.error ? (
-              <>
-                <p className="be-sample-modal-text">{sampleUpgradeProgress.error}</p>
-                <div className="be-sample-modal-actions">
-                  <button
-                    type="button"
-                    className="be-sample-btn-secondary"
-                    onClick={() => setSampleUpgradeProgress({ active: false, pct: 0, text: '', error: '' })}
-                  >
-                    {tr('reader.sample_close')}
-                  </button>
-                  <button type="button" className="be-sample-btn-primary" onClick={handleUpgradeSampleBook}>
-                    {tr('reader.sample_retry')}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <p className="be-sample-modal-text" style={{ marginBottom: '12px' }}>
-                  {sampleUpgradeProgress.text || 'Downloading full 27-chapter book & synced audiobook...'}
-                </p>
-                <div className="be-upgrade-progress-track">
-                  <div
-                    className="be-upgrade-progress-fill"
-                    style={{ width: `${Math.max(4, sampleUpgradeProgress.pct)}%` }}
-                  />
-                </div>
-                <div className="be-upgrade-progress-pct">{sampleUpgradeProgress.pct}%</div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      {/* Sample Intro, Ghost Hand Tutorial, Full Book Upgrade Progress & Image Zoom Overlays */}
+      <OnboardingOverlays
+        sampleGuidePhase={sampleGuidePhase}
+        onStartTutorial={runGhostHandTutorial}
+        ghostHand={ghostHand}
+        onStopTutorial={stopGhostHandTutorial}
+        sampleUpgradeProgress={sampleUpgradeProgress}
+        onDismissUpgrade={() => setSampleUpgradeProgress({ active: false, pct: 0, text: '', error: '' })}
+        onRetryUpgrade={handleUpgradeSampleBook}
+        enlargedImageSrc={enlargedImageSrc}
+        onCloseImage={() => setEnlargedImageSrc(null)}
+        tr={tr}
+      />
 
       {/* Audiobook Purchase / Attach & OpenAI Whisper Alignment Modal */}
       <AudiobookAttachModal
@@ -9937,76 +9577,6 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
         }}
       />
 
-      {/* Image Enlarge Modal Overlay */}
-      {enlargedImageSrc && (
-        <div 
-          className="image-modal-overlay" 
-          onClick={() => setEnlargedImageSrc(null)}
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(0, 0, 0, 0.85)',
-            backdropFilter: 'blur(8px)',
-            WebkitBackdropFilter: 'blur(8px)',
-            zIndex: 4500,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '20px'
-          }}
-        >
-          <div 
-            className="image-modal-content"
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              position: 'relative',
-              maxWidth: '95vw',
-              maxHeight: '90vh',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center'
-            }}
-          >
-            <button
-              className="close-image-modal"
-              onClick={() => setEnlargedImageSrc(null)}
-              style={{
-                position: 'absolute',
-                top: '-45px',
-                right: '0px',
-                background: 'rgba(255, 255, 255, 0.25)',
-                border: '1px solid rgba(255, 255, 255, 0.4)',
-                color: '#ffffff',
-                fontSize: '24px',
-                width: '36px',
-                height: '36px',
-                borderRadius: '50%',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: '0 4px 12px rgba(0,0,0,0.3)'
-              }}
-            >
-              &times;
-            </button>
-            <img 
-              src={enlargedImageSrc} 
-              alt="Enlarged Book Illustration" 
-              style={{
-                maxWidth: '100%',
-                maxHeight: '85vh',
-                objectFit: 'contain',
-                borderRadius: '8px',
-                boxShadow: '0 12px 40px rgba(0, 0, 0, 0.6)'
-              }}
-            />
-          </div>
-        </div>
-      )}
     </div>
   );
 }
