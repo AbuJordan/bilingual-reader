@@ -3,11 +3,20 @@ package com.bilingualedition.reader;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
 import android.webkit.JavascriptInterface;
+import androidx.activity.EdgeToEdge;
+import androidx.activity.SystemBarStyle;
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.credentials.Credential;
 import androidx.credentials.CredentialManager;
 import androidx.credentials.CredentialManagerCallback;
@@ -28,22 +37,54 @@ public class MainActivity extends BridgeActivity {
     private volatile String pendingImportPayloadJson = null;
     private LocalWifiTransferServer wifiTransferServer = null;
 
+    private static final int PAPER_BG_COLOR = Color.parseColor("#F7F5F0");
+
     private void applyLightSystemBars() {
         try {
             android.view.Window window = getWindow();
             if (window == null) return;
-            int paperColor = android.graphics.Color.parseColor("#F7F5F0");
-            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-            window.setStatusBarColor(paperColor);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                window.setNavigationBarColor(paperColor);
+            View decorView = window.getDecorView();
+            if (decorView != null) {
+                decorView.setBackgroundColor(PAPER_BG_COLOR);
+                WindowInsetsControllerCompat controller =
+                    WindowCompat.getInsetsController(window, decorView);
+                if (controller != null) {
+                    controller.setAppearanceLightStatusBars(true);
+                    controller.setAppearanceLightNavigationBars(true);
+                }
             }
-            androidx.core.view.WindowInsetsControllerCompat controller =
-                androidx.core.view.WindowCompat.getInsetsController(window, window.getDecorView());
-            if (controller != null) {
-                controller.setAppearanceLightStatusBars(true);
-                controller.setAppearanceLightNavigationBars(true);
+        } catch (Throwable ignored) {}
+    }
+
+    private void applyEdgeToEdgeInsets() {
+        try {
+            View container = null;
+            if (bridge != null && bridge.getWebView() != null && bridge.getWebView().getParent() instanceof View) {
+                container = (View) bridge.getWebView().getParent();
             }
+            if (container == null) {
+                container = findViewById(android.R.id.content);
+            }
+            if (container == null) return;
+
+            container.setBackgroundColor(PAPER_BG_COLOR);
+            ViewCompat.setOnApplyWindowInsetsListener(container, (v, insets) -> {
+                Insets bars = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                );
+                Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+                boolean imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime());
+                int bottomInset = imeVisible ? Math.max(bars.bottom, ime.bottom) : bars.bottom;
+                v.setPadding(bars.left, bars.top, bars.right, bottomInset);
+
+                return new WindowInsetsCompat.Builder(insets)
+                    .setInsets(
+                        WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout(),
+                        Insets.of(0, 0, 0, 0)
+                    )
+                    .build();
+            });
+            ViewCompat.requestApplyInsets(container);
         } catch (Throwable ignored) {}
     }
 
@@ -100,9 +141,15 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        EdgeToEdge.enable(
+            this,
+            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        );
         clearStaleWebViewServiceWorkerOnUpgrade();
         super.onCreate(savedInstanceState);
         applyLightSystemBars();
+        applyEdgeToEdgeInsets();
         // Ensure zero-permission USB app-private folder exists immediately (Android/data/com.bilingualedition.reader/files)
         try {
             java.io.File appFilesDir = getExternalFilesDir(null);

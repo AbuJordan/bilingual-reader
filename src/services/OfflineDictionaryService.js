@@ -2,7 +2,7 @@ import JSZip from 'jszip';
 import { db } from '../db';
 
 export const DICT_CDN_BASE = 'https://bilingual-dicts.pages.dev';
-const CATALOG_CACHE_KEY = 'be_offline_dict_catalog_v2';
+const CATALOG_CACHE_KEY = 'be_offline_dict_catalog_v3';
 const CATALOG_TTL_MS = 1000 * 60 * 60 * 6; // 6 hours
 const ACTIVE_DICT_PREFIX = 'be_active_dict_';
 const PROMPTED_PAIR_PREFIX = 'be_dict_prompted_';
@@ -20,7 +20,8 @@ export const LANGUAGE_LABELS = {
 
 const TASHKEEL_RE = /[\u064B-\u0652\u0670\u0640]/g;
 const ARABIC_CHAR_RE = /[\u0600-\u06FF]/;
-const EDGE_PUNCT_RE = /^[.,/#!$%^&*;:{}=\-_`~()"'«»“”‘’¿¡?،؛\[\]<>]+|[.,/#!$%^&*;:{}=\-_`~()"'«»“”‘’¿¡?،؛\[\]<>]+$/g;
+const CJK_CHAR_RE = /[\u4E00-\u9FFF]/;
+const EDGE_PUNCT_RE = /^[.,/#!$%^&*;:{}=\-_`~()"'«»“”‘’¿¡?،؛\[\]<>。，！？、；：「」『』《》（）【】—…·～]+|[.,/#!$%^&*;:{}=\-_`~()"'«»“”‘’¿¡?،؛\[\]<>。，！？、；：「」『』《》（）【】—…·～]+$/g;
 
 export function normalizeLangCode(code = '') {
   const c = String(code || '').trim().toLowerCase().split(/[-_]/)[0];
@@ -1499,10 +1500,37 @@ function generateArabicAffixCandidates(word) {
   return Array.from(new Set(cands));
 }
 
+const CHINESE_TRAILING_PARTICLES = ['的', '了', '着', '过', '過', '们', '們', '吗', '嗎', '呢', '吧', '啊', '呀', '地', '得'];
+
+function generateChineseFallbackCandidates(word) {
+  const cands = [];
+  if (!word || word.length < 2) return cands;
+  // 1. Strip common trailing grammatical particles (e.g., 我们的 -> 我们, 看了 -> 看)
+  for (const p of CHINESE_TRAILING_PARTICLES) {
+    if (word.endsWith(p) && word.length > p.length) {
+      cands.push(word.slice(0, -p.length));
+    }
+  }
+  // 2. For longer multi-character compounds not listed verbatim, try longest sub-words (2-char, then single Hanzi)
+  if (word.length >= 3) {
+    for (let len = Math.min(word.length - 1, 3); len >= 2; len--) {
+      for (let i = 0; i <= word.length - len; i++) {
+        cands.push(word.slice(i, i + len));
+      }
+    }
+  }
+  if (word.length >= 2) {
+    for (const ch of word) {
+      if (CJK_CHAR_RE.test(ch)) cands.push(ch);
+    }
+  }
+  return Array.from(new Set(cands));
+}
+
 /**
  * Performs an instant (<5ms) offline lookup in the user's installed dictionary for (srcLang, tgtLang).
  * Automatically handles diacritic stripping, lowercasing, embedded lemmas, Arabic affixes/loose
- * orthography fallback, and inflection mappings.
+ * orthography fallback, Chinese particle/sub-word fallback, and inflection mappings.
  */
 export async function lookupOfflineWord(word, srcLang, tgtLang, embeddedLemma = '') {
   const installed = await getInstalledDictionaryForPair(srcLang, tgtLang);
@@ -1519,6 +1547,7 @@ export async function lookupOfflineWord(word, srcLang, tgtLang, embeddedLemma = 
 
   const sCode = normalizeLangCode(srcLang);
   const isArabic = sCode === 'ar' || ARABIC_CHAR_RE.test(rawClean) || ARABIC_CHAR_RE.test(lemmaClean);
+  const isChinese = sCode === 'zh' || CJK_CHAR_RE.test(rawClean) || CJK_CHAR_RE.test(lemmaClean);
 
   const tier1 = Array.from(new Set([rawClean, lemmaClean].filter(Boolean)));
   const tier2 = isArabic
@@ -1526,7 +1555,12 @@ export async function lookupOfflineWord(word, srcLang, tgtLang, embeddedLemma = 
         ...generateArabicAffixCandidates(rawClean),
         ...(lemmaClean && lemmaClean !== rawClean ? generateArabicAffixCandidates(lemmaClean) : []),
       ].filter((c) => c && !tier1.includes(c))))
-    : [];
+    : isChinese
+      ? Array.from(new Set([
+          ...generateChineseFallbackCandidates(rawClean),
+          ...(lemmaClean && lemmaClean !== rawClean ? generateChineseFallbackCandidates(lemmaClean) : []),
+        ].filter((c) => c && !tier1.includes(c))))
+      : [];
   const tier3 = isArabic
     ? Array.from(new Set([
         ...tier1.map(normalizeArabicLoose),

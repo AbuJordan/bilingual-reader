@@ -71,8 +71,8 @@ POS_MAP = {
 
 # Top 100+ most common language pairs to build from WikDict (Wiktionary Full)
 WIKDICT_PRIORITY_PAIRS = [
-    # Major languages -> English
-    "de-en", "fr-en", "es-en", "it-en", "pt-en", "ru-en", "zh-en", "ja-en",
+    # Major languages -> English (zh-en uses CC-CEDICT instead of WikDict)
+    "de-en", "fr-en", "es-en", "it-en", "pt-en", "ru-en", "ja-en",
     "nl-en", "pl-en", "sv-en", "tr-en", "el-en", "fi-en", "cs-en", "hu-en",
     "no-en", "da-en", "id-en", "la-en", "ca-en", "bg-en", "lt-en", "et-en",
     "ga-en", "ku-en", "mg-en",
@@ -626,6 +626,16 @@ def main():
                     catalog_packs.append(meta)
             except Exception as e:
                 print(f"  [Kaikki ERROR] {code}: {e}")
+
+    # 4. CC-CEDICT Chinese-English (Simplified + Traditional + tone-marked Pinyin)
+    print("\n=== Building CC-CEDICT Chinese-English Pack ===")
+    try:
+        from build_cedict_pack import build_cedict_pack
+        cedict_meta = build_cedict_pack(out_dir)
+        if cedict_meta:
+            catalog_packs.append(cedict_meta)
+    except Exception as e:
+        print(f"  [CC-CEDICT ERROR] zh-en: {e}")
 
     catalog_packs.sort(key=lambda p: (p["pairKey"], 0 if p["tier"] == "full" else 1, -p["entryCount"]))
     unique_pairs = sorted(set(p["pairKey"] for p in catalog_packs))
