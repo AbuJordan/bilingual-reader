@@ -169,10 +169,11 @@ export const buildReaderIframeCss = ({ settings, currentTheme, isMobile, isBookR
       body .highlight-active, w.highlight-active, .highlight-active {
         background-color: ${isEink ? '#111111' : 'rgba(250, 204, 21, 0.78)'} !important;
         color: ${isEink ? '#ffffff' : '#09090b'} !important;
-        font-weight: ${isEink ? '700' : '600'} !important;
-        padding: ${isEink ? '1px 4px' : '0 3px'} !important;
-        border-radius: 3px !important;
-        ${isEink ? 'box-shadow: none !important;' : 'box-shadow: inset 0 -2px 0 #b45309 !important;'}
+        font-weight: inherit !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        border-radius: 2px !important;
+        ${isEink ? 'box-shadow: 0 0 0 2px #111111 !important;' : 'box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.78), inset 0 -2px 0 #b45309 !important;'}
         box-decoration-break: clone !important;
         -webkit-box-decoration-break: clone !important;
       }

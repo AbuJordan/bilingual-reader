@@ -645,9 +645,38 @@ function App() {
       }).catch(() => {});
     } catch (e) {}
 
-    const handlePopState = () => handleHardwareBack(null);
+    const suppressNextPopRef = { current: false };
+    window.__beSuppressNextPop = () => { suppressNextPopRef.current = true; };
+
+    const handlePopState = () => {
+      if (suppressNextPopRef.current) {
+        suppressNextPopRef.current = false;
+        return;
+      }
+      handleHardwareBack(null);
+    };
+
+    const handleWebOverlayHistory = (e) => {
+      if (IS_NATIVE_APP || typeof window === 'undefined' || !window.history) return;
+      const action = e?.detail?.action;
+      if (action === 'push') {
+        if (window.history.state?.beNav !== 'reader_overlay') {
+          window.history.pushState({ beNav: 'reader_overlay' }, '');
+        }
+      } else if (action === 'pop') {
+        if (window.history.state?.beNav === 'reader_overlay') {
+          suppressNextPopRef.current = true;
+          window.history.back();
+        }
+      }
+    };
+
     if (typeof window !== 'undefined') {
+      if (!IS_NATIVE_APP && window.history && !window.history.state?.beNav) {
+        try { window.history.replaceState({ beNav: 'library' }, ''); } catch (_) {}
+      }
       window.addEventListener('popstate', handlePopState);
+      window.addEventListener('beWebOverlayHistory', handleWebOverlayHistory);
     }
 
     return () => {
@@ -656,6 +685,7 @@ function App() {
       }
       if (typeof window !== 'undefined') {
         window.removeEventListener('popstate', handlePopState);
+        window.removeEventListener('beWebOverlayHistory', handleWebOverlayHistory);
       }
     };
   }, []);
@@ -663,6 +693,13 @@ function App() {
   const handleBookSelect = (bookId) => {
     setActiveTab('Library');
     setActiveBookId(bookId);
+    if (!IS_NATIVE_APP && typeof window !== 'undefined' && window.history) {
+      try {
+        if (window.history.state?.beNav !== 'book') {
+          window.history.pushState({ beNav: 'book', bookId }, '');
+        }
+      } catch (_) {}
+    }
     try {
       if (typeof localStorage !== 'undefined') {
         localStorage.setItem('bilingual_last_active_book_id', String(bookId));
@@ -674,6 +711,14 @@ function App() {
     flushPendingSync();
     setActiveBookId(null);
     setActiveTab('Library');
+    if (!IS_NATIVE_APP && typeof window !== 'undefined' && window.history) {
+      try {
+        if (window.history.state?.beNav === 'book' || window.history.state?.beNav === 'reader_overlay') {
+          if (typeof window.__beSuppressNextPop === 'function') window.__beSuppressNextPop();
+          window.history.back();
+        }
+      } catch (_) {}
+    }
     try {
       if (typeof localStorage !== 'undefined') {
         localStorage.removeItem('bilingual_last_active_book_id');

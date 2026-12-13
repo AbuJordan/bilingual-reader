@@ -1871,13 +1871,24 @@ Do NOT use markdown code blocks or wrapper backticks. Just output pure HTML. Kee
   };
 
   const makeDictInflectionsPrompt = (word, sourceLang) => {
-    const srcLangName = languageNames[sourceLang.toLowerCase()] || 'German';
+    const normCode = String(sourceLang || bookLanguage || 'en').toLowerCase().trim().split(/[-_]/)[0];
+    const srcLangName = languageNames[normCode] || normCode.toUpperCase();
+    let grammarGuide = `If it is a Verb: compile the standard ${srcLangName} conjugation tables (main tenses and persons appropriate to ${srcLangName}).
+If it is a Noun or Adjective: compile the standard ${srcLangName} inflection/declension table (gender, number, cases, or forms appropriate to ${srcLangName}).`;
+    if (normCode === 'he' || normCode === 'iw') {
+      grammarGuide = `Show the Hebrew root (שורש) and pattern/binyan (בניין) if applicable.
+If it is a Verb: compile Present (הווה), Past (עבר), Future (עתיד), and Imperative/Infinitive tables with Hebrew script (with niqqud if helpful) and transliteration.
+If it is a Noun or Adjective: compile Singular/Plural, Masculine/Feminine, Construct state (סמיכות), and common possessive forms.`;
+    } else if (normCode === 'ar') {
+      grammarGuide = `Show the Arabic root (جذر) and verb form (وزن) if applicable.
+If it is a Verb: compile Past (الماضي), Present (المضارع), and Imperative (الأمر) conjugation tables with vocalized Arabic script.
+If it is a Noun or Adjective: compile Singular, Dual, Plural, and Masculine/Feminine forms.`;
+    }
     return `Compile a comprehensive grammar inflection or conjugation table for the ${srcLangName} word "${word}".
-If it is a Verb: compile present, past (Präteritum/Imparfait), and perfect (Perfekt/Passé Composé) conjugation tables.
-If it is a Noun or Adjective: compile the declension table (cases: Nominative, Accusative, Dative, Genitive; Singular and Plural).
+${grammarGuide}
 Output the result as a complete, beautifully styled HTML table structure:
 - Use a clean CSS table structure with headers (\`<th>\`) and rows (\`<td>\`).
-- Keep tables compact and highly readable. Compile ONLY common relevant forms.
+- Keep tables compact and highly readable. Compile ONLY common relevant forms in ${srcLangName}.
 - Do NOT include markdown code block wrapper backticks. Just output pure HTML.`;
   };
 
@@ -5891,24 +5902,66 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
     }
   };
 
+  const dictAudioRef = useRef(null);
   const speakWord = (text, lang) => {
-    if (!window.speechSynthesis) return;
-    window.speechSynthesis.cancel(); // Stop any current speech
-    const utterance = new SpeechSynthesisUtterance(text);
-    
-    const langLower = String(lang).toLowerCase();
-    if (langLower === 'de') {
-      utterance.lang = 'de-DE';
-    } else if (langLower === 'ar') {
-      utterance.lang = 'ar-SA';
-    } else if (langLower === 'fr') {
-      utterance.lang = 'fr-FR';
-    } else {
-      utterance.lang = 'en-US';
+    const cleanText = String(text || '').trim();
+    if (!cleanText) return;
+    const langLower = String(lang || bookLanguage || 'en').toLowerCase().trim().split(/[-_]/)[0];
+
+    // Stop any previous dictionary audio or browser speech
+    try {
+      if (dictAudioRef.current) {
+        dictAudioRef.current.pause();
+        dictAudioRef.current.currentTime = 0;
+      }
+    } catch (_) {}
+
+    const fallbackSpeechSynthesis = () => {
+      if (typeof window === 'undefined' || !window.speechSynthesis) return;
+      const bcp47Map = {
+        en: 'en-US', de: 'de-DE', fr: 'fr-FR', es: 'es-ES', pt: 'pt-BR', nl: 'nl-NL',
+        it: 'it-IT', sv: 'sv-SE', da: 'da-DK', hu: 'hu-HU', fi: 'fi-FI', zh: 'zh-CN',
+        pl: 'pl-PL', ca: 'ca-ES', ru: 'ru-RU', tr: 'tr-TR', ja: 'ja-JP', cy: 'cy-GB',
+        is: 'is-IS', eu: 'eu-ES', el: 'el-GR', ro: 'ro-RO', nb: 'nb-NO', no: 'nb-NO',
+        id: 'id-ID', th: 'th-TH', ar: 'ar-SA', gl: 'gl-ES', hi: 'hi-IN', hr: 'hr-HR',
+        af: 'af-ZA', vi: 'vi-VN', cs: 'cs-CZ', lt: 'lt-LT', he: 'he-IL', iw: 'he-IL',
+      };
+      const targetBcp = bcp47Map[langLower] || langLower || 'en-US';
+      const utterance = new SpeechSynthesisUtterance(cleanText);
+      utterance.lang = targetBcp;
+      utterance.rate = 0.9;
+      try {
+        const voices = window.speechSynthesis.getVoices() || [];
+        const prefix = targetBcp.split('-')[0].toLowerCase();
+        const match = voices.find((v) => (v.lang || '').toLowerCase() === targetBcp.toLowerCase())
+          || voices.find((v) => (v.lang || '').toLowerCase().startsWith(prefix));
+        if (match) utterance.voice = match;
+      } catch (_) {}
+      try {
+        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+          window.speechSynthesis.cancel();
+          setTimeout(() => {
+            try { window.speechSynthesis.speak(utterance); } catch (_) {}
+          }, 50);
+        } else {
+          window.speechSynthesis.speak(utterance);
+        }
+      } catch (_) {}
+    };
+
+    // Primary: crisp MP3 pronunciation via Cloudflare Worker /api/tts (works across all 34 languages on Web, iOS & Android)
+    try {
+      const ttsUrl = `https://ebook-store-api.jeremyhbullard.workers.dev/api/tts?lang=${encodeURIComponent(langLower)}&text=${encodeURIComponent(cleanText)}`;
+      const audio = new Audio(ttsUrl);
+      dictAudioRef.current = audio;
+      audio.onerror = () => fallbackSpeechSynthesis();
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => fallbackSpeechSynthesis());
+      }
+    } catch (_) {
+      fallbackSpeechSynthesis();
     }
-    
-    utterance.rate = 0.9; // Slightly slower for better clarity
-    window.speechSynthesis.speak(utterance);
   };
 
   const resetDictionaryToPlaceholder = () => {
@@ -5924,10 +5977,11 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
     });
   };
 
-  // Task 4: Wire Android Hardware Back Button to close Word Analysis & reader modals before leaving book
+  // Wire Android Hardware Back Button & Mobile Web Back Button to close Word Analysis & reader modals before leaving book
   const readerOverlayStateRef = useRef({});
+  const prevHasWebOverlayRef = useRef(false);
   useEffect(() => {
-    readerOverlayStateRef.current = {
+    const nextState = {
       hasDictOpen: Boolean(dictionaryData && !dictionaryData.isPlaceholder),
       enlargedImageSrc: Boolean(enlargedImageSrc),
       isDictModelModalOpen: Boolean(isDictModelModalOpen),
@@ -5939,6 +5993,16 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
       isTocOpen: Boolean(isTocOpen),
       hasFloatingTrans: Boolean(floatingTranslation),
     };
+    readerOverlayStateRef.current = nextState;
+    const hasAnyOverlay = Object.values(nextState).some(Boolean);
+    if (typeof window !== 'undefined') {
+      if (!prevHasWebOverlayRef.current && hasAnyOverlay) {
+        window.dispatchEvent(new CustomEvent('beWebOverlayHistory', { detail: { action: 'push' } }));
+      } else if (prevHasWebOverlayRef.current && !hasAnyOverlay) {
+        window.dispatchEvent(new CustomEvent('beWebOverlayHistory', { detail: { action: 'pop' } }));
+      }
+    }
+    prevHasWebOverlayRef.current = hasAnyOverlay;
   }, [
     dictionaryData,
     enlargedImageSrc,

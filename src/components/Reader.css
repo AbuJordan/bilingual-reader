@@ -334,13 +334,14 @@ w {
   border-radius: 3px; 
   padding: 0 0.25px;
 }
-.highlight-active { 
-  background-color: rgba(250, 204, 21, 0.78) !important; 
-  color: #09090b !important; 
-  font-weight: 600 !important;
-  padding: 0 3px !important;
-  border-radius: 3px !important;
-  box-shadow: inset 0 -2px 0 #b45309 !important;
+.highlight-active {
+  background-color: rgba(250, 204, 21, 0.78) !important;
+  color: #09090b !important;
+  font-weight: inherit !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 2px !important;
+  box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.78), inset 0 -2px 0 #b45309 !important;
 }
 .sentence-active {
   border-bottom: 2px solid #B44B2A !important;
@@ -2224,10 +2225,11 @@ input:checked + .slider:before { transform: translateX(22px); }
 .floating-trans-card.is-eink-card .highlight-active {
   background-color: #111111 !important;
   color: #ffffff !important;
-  font-weight: 700 !important;
-  padding: 1px 4px !important;
-  border-radius: 3px !important;
-  box-shadow: none !important;
+  font-weight: inherit !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 2px !important;
+  box-shadow: 0 0 0 2px #111111 !important;
 }
 
 .trans-card-content {
