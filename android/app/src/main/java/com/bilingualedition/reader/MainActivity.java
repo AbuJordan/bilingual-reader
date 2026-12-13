@@ -141,13 +141,13 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        clearStaleWebViewServiceWorkerOnUpgrade();
+        super.onCreate(savedInstanceState);
         EdgeToEdge.enable(
             this,
             SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         );
-        clearStaleWebViewServiceWorkerOnUpgrade();
-        super.onCreate(savedInstanceState);
         applyLightSystemBars();
         applyEdgeToEdgeInsets();
         // Ensure zero-permission USB app-private folder exists immediately (Android/data/com.bilingualedition.reader/files)
