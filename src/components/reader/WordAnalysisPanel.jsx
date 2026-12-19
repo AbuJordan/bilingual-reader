@@ -411,12 +411,66 @@ function createTabRenderers({
     );
   };
 
+  const renderComparisonBlocks = (comparisons, isAppending, appendingModelLabel, contentClassName) => (
+    <>
+      {Array.isArray(comparisons) && comparisons.map((cmp, idx) => (
+        <div
+          key={`cmp-${idx}-${cmp.modelLabel || ''}`}
+          className="ai-model-comparison-block"
+          style={{
+            marginTop: '14px',
+            paddingTop: '12px',
+            borderTop: '1.5px dashed rgba(128, 128, 128, 0.35)',
+          }}
+        >
+          <div
+            style={{
+              display: 'inline-block',
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              letterSpacing: '0.03em',
+              textTransform: 'uppercase',
+              padding: '2px 8px',
+              borderRadius: '999px',
+              background: 'rgba(180, 75, 42, 0.12)',
+              color: '#B44B2A',
+              marginBottom: '8px',
+            }}
+          >
+            {cmp.modelLabel}
+          </div>
+          <div className={contentClassName} dangerouslySetInnerHTML={{ __html: cmp.html }}></div>
+        </div>
+      ))}
+      {isAppending && (
+        <div
+          className="dict-loader"
+          style={{
+            marginTop: '12px',
+            paddingTop: '10px',
+            borderTop: '1.5px dashed rgba(128, 128, 128, 0.35)',
+          }}
+        >
+          {appendingModelLabel ? `Generating with ${appendingModelLabel}...` : tr('reader.wa_loading_context')}
+        </div>
+      )}
+    </>
+  );
+
   const renderAiContextView = () => (
     <>
       {dictionaryData.isFullExplanationLoading ? (
         <div className="dict-loader">{tr('reader.wa_loading_context')}</div>
       ) : dictionaryData.fullExplanation ? (
-        <div className="llm-explanation-content" dangerouslySetInnerHTML={{ __html: dictionaryData.fullExplanation }}></div>
+        <>
+          <div className="llm-explanation-content" dangerouslySetInnerHTML={{ __html: dictionaryData.fullExplanation }}></div>
+          {renderComparisonBlocks(
+            dictionaryData.fullExplanationComparisons,
+            dictionaryData.isFullExplanationAppending,
+            dictionaryData.fullExplanationAppendingModel,
+            'llm-explanation-content'
+          )}
+        </>
       ) : (
         <div className="dict-loader" onClick={() => handleFullExplanationFetch()} style={{ cursor: 'pointer', padding: '20px' }}>
           {hasAiAccess(activeByokKey) ? (
@@ -441,7 +495,15 @@ function createTabRenderers({
       {dictionaryData.isInflectionsLoading ? (
         <div className="dict-loader">{tr('reader.wa_compiling_inflect')}</div>
       ) : dictionaryData.inflections ? (
-        <div className="inflections-table-wrapper" dangerouslySetInnerHTML={{ __html: dictionaryData.inflections }}></div>
+        <>
+          <div className="inflections-table-wrapper" dangerouslySetInnerHTML={{ __html: dictionaryData.inflections }}></div>
+          {renderComparisonBlocks(
+            dictionaryData.inflectionsComparisons,
+            dictionaryData.isInflectionsAppending,
+            dictionaryData.inflectionsAppendingModel,
+            'inflections-table-wrapper'
+          )}
+        </>
       ) : (
         <div className="dict-loader" onClick={() => handleInflectionsFetch()} style={{ cursor: 'pointer', padding: '20px' }}>
           {hasAiAccess(activeByokKey) ? (

@@ -9,6 +9,7 @@ export default function AiModelPickerModal({
   onClose,
   readerSettings,
   updateSetting,
+  onModelChanged,
   tr,
 }) {
   if (!isOpen) return null;
@@ -83,8 +84,13 @@ export default function AiModelPickerModal({
                 type="button"
                 className={`dict-model-option ${isSelected ? 'active' : ''}`}
                 onClick={() => {
+                  const prevId = activeId;
                   updateSetting('translationModel', m.id);
                   updateSetting('aiModelUserSet', true);
+                  if (m.id !== prevId && typeof onModelChanged === 'function') {
+                    const triggeredComparison = onModelChanged(m.id);
+                    if (triggeredComparison) onClose();
+                  }
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '8px' }}>

@@ -169,13 +169,14 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
     if (!activeHref) return "";
     const normalizedActiveHref = normalizeHref(activeHref);
     
-    const flatten = (items) => {
+    const flatten = (items, parentLabel = '') => {
       let list = [];
       if (!items || !Array.isArray(items)) return list;
       items.forEach(item => {
-        list.push(item);
+        const cleanItemLabel = item.label ? item.label.replace(/[\n\r\t]+/g, ' ').trim() : '';
+        list.push({ ...item, _parentLabel: parentLabel });
         if (item.subitems && item.subitems.length > 0) {
-          list = list.concat(flatten(item.subitems));
+          list = list.concat(flatten(item.subitems, cleanItemLabel || parentLabel));
         }
       });
       return list;
@@ -183,12 +184,18 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
 
     const flatToc = flatten(currentTocList);
 
+    // Prefer child section entry over a parent fallback entry that shares the same href (e.g. NCX)
+    const leafFirstToc = [
+      ...flatToc.filter(item => !item.subitems || item.subitems.length === 0),
+      ...flatToc.filter(item => item.subitems && item.subitems.length > 0),
+    ];
+
     // 1. Try exact match by normalized filename
-    let match = flatToc.find(item => item.href && normalizeHref(item.href) === normalizedActiveHref);
+    let match = leafFirstToc.find(item => item.href && normalizeHref(item.href) === normalizedActiveHref);
 
     // 2. Try partial match if exact match failed
     if (!match && normalizedActiveHref) {
-      match = flatToc.find(item => {
+      match = leafFirstToc.find(item => {
         const normItem = item.href ? normalizeHref(item.href) : '';
         return normItem && (normalizedActiveHref.includes(normItem) || normItem.includes(normalizedActiveHref));
       });
@@ -196,6 +203,12 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
 
     if (match && match.label) {
       const cleanLabel = match.label.replace(/[\n\r\t]+/g, ' ').trim();
+      const secHrefMatch = (match.href || activeHref || '').match(/_sec_([a-z]+)\.x?html(?:$|[#?])/i);
+      if (secHrefMatch && match._parentLabel) {
+        const compactTitle = `${match._parentLabel} ${secHrefMatch[1].toUpperCase()}`;
+        setCurrentChapterTitle(compactTitle);
+        return compactTitle;
+      }
       if (cleanLabel) {
         setCurrentChapterTitle(cleanLabel);
         return cleanLabel;
@@ -1830,7 +1843,7 @@ All descriptions, definitions, and explanations must be written entirely in ${tr
 Do NOT use markdown code blocks or wrapper backticks. Just output pure HTML. Keep styling minimal. Avoid introductory/explanatory fluff to speed up response generation.`;
   };
 
-  const fetchDictFullExplanation = async (dict) => {
+  const fetchDictFullExplanation = async (dict, { modelOverride = null, bypassCache = false } = {}) => {
     const apiKey = (readerSettingsRef.current?.openrouterApiKey || readerSettings.openrouterApiKey || '').trim();
     if (!hasAiAccess(apiKey)) {
       setAiCreditModalMode('signin');
@@ -1839,15 +1852,17 @@ Do NOT use markdown code blocks or wrapper backticks. Just output pure HTML. Kee
     
     // Check Persistent Cache
     const cacheLangKey = dict.isMonolingual ? `${dict.from}_mono` : dict.from;
-    const cached = getCachedItem(dict.word, cacheLangKey, 'full');
-    if (cached) {
-      console.log(`[Systems Engine] Full Explanation Cache Hit for "${dict.word}"`);
-      return cached;
+    if (!bypassCache) {
+      const cached = getCachedItem(dict.word, cacheLangKey, 'full');
+      if (cached) {
+        console.log(`[Systems Engine] Full Explanation Cache Hit for "${dict.word}"`);
+        return cached;
+      }
     }
 
     const prompt = makeDictFullExplanationPrompt(dict.word, dict.sentenceText || '', dict.from, dict.to);
     try {
-      const response = await sendAiChatCompletion(buildAiChatBody([{ role: "user", content: prompt }]), apiKey);
+      const response = await sendAiChatCompletion(buildAiChatBody([{ role: "user", content: prompt }], modelOverride), apiKey);
       if (!response.ok) {
         const errData = await response.json().catch(() => ({}));
         throw new Error(errData.error?.message || `HTTP error! status: ${response.status}`);
@@ -1892,20 +1907,22 @@ Output the result as a complete, beautifully styled HTML table structure:
 - Do NOT include markdown code block wrapper backticks. Just output pure HTML.`;
   };
 
-  const fetchDictInflections = async (dict) => {
+  const fetchDictInflections = async (dict, { modelOverride = null, bypassCache = false } = {}) => {
     const apiKey = (readerSettingsRef.current?.openrouterApiKey || readerSettings.openrouterApiKey || '').trim();
     if (!hasAiAccess(apiKey)) return null;
     
     // Check Persistent Cache
-    const cached = getCachedItem(dict.word, dict.from, 'inflection');
-    if (cached) {
-      console.log(`[Systems Engine] Inflections Cache Hit for "${dict.word}"`);
-      return cached;
+    if (!bypassCache) {
+      const cached = getCachedItem(dict.word, dict.from, 'inflection');
+      if (cached) {
+        console.log(`[Systems Engine] Inflections Cache Hit for "${dict.word}"`);
+        return cached;
+      }
     }
 
     const prompt = makeDictInflectionsPrompt(dict.word, dict.from);
     try {
-      const response = await sendAiChatCompletion(buildAiChatBody([{ role: "user", content: prompt }]), apiKey);
+      const response = await sendAiChatCompletion(buildAiChatBody([{ role: "user", content: prompt }], modelOverride), apiKey);
       if (!response.ok) {
         const errData = await response.json().catch(() => ({}));
         throw new Error(errData.error?.message || `HTTP error! status: ${response.status}`);
@@ -2230,10 +2247,10 @@ Output the result as a complete, beautifully styled HTML table structure:
     }
   };
 
-  const buildAiChatBody = (messages) =>
+  const buildAiChatBody = (messages, modelOverride = null) =>
     buildAiChatPayload(
       messages,
-      readerSettingsRef.current?.translationModel || readerSettings.translationModel || 'google/gemini-2.5-flash-lite',
+      modelOverride || readerSettingsRef.current?.translationModel || readerSettings.translationModel || 'google/gemini-2.5-flash-lite',
       Boolean(readerSettingsRef.current?.aiReasoningEnabled)
     );
   const [animateDictSwipe, setAnimateDictSwipe] = useState(false);
@@ -2417,8 +2434,94 @@ Output the result as a complete, beautifully styled HTML table structure:
     });
   };
 
+  // When the user switches AI models while viewing an AI-generated Word Analysis tab
+  // ('explain' = AI Context, 'inflect' = Forms), re-send the exact same prompt to the
+  // newly selected model and append its response below for side-by-side comparison.
+  const handleDictModelChange = (newModelId) => {
+    if (!newModelId) return false;
+    if (readerSettingsRef.current) {
+      readerSettingsRef.current = {
+        ...readerSettingsRef.current,
+        translationModel: newModelId,
+        aiModelUserSet: true,
+      };
+    }
+    if (!dictionaryData || !dictionaryData.word) return false;
+    if (dictPanelMode !== 'explain' && dictPanelMode !== 'inflect') return false;
 
+    const apiKey = (readerSettingsRef.current?.openrouterApiKey || '').trim();
+    if (!hasAiAccess(apiKey)) {
+      setAiCreditModalMode('signin');
+      return false;
+    }
 
+    const modelMeta = TRANSLATION_MODELS.find((m) => m.id === newModelId);
+    const modelLabel = modelMeta?.short || newModelId;
+    const targetWord = dictionaryData.word;
+    const snapshotDict = { ...dictionaryData };
+
+    if (dictPanelMode === 'explain') {
+      if (!snapshotDict.fullExplanation) {
+        handleFullExplanationFetch(snapshotDict);
+        return true;
+      }
+      if (snapshotDict.isFullExplanationAppending) return true;
+      setDictionaryData((prev) =>
+        prev && prev.word === targetWord
+          ? { ...prev, isFullExplanationAppending: true, fullExplanationAppendingModel: modelLabel }
+          : prev
+      );
+      fetchDictFullExplanation(snapshotDict, { modelOverride: newModelId, bypassCache: true }).then((html) => {
+        setDictionaryData((prev) => {
+          if (!prev || prev.word !== targetWord) return prev;
+          const existing = Array.isArray(prev.fullExplanationComparisons) ? prev.fullExplanationComparisons : [];
+          return {
+            ...prev,
+            isFullExplanationAppending: false,
+            fullExplanationAppendingModel: '',
+            fullExplanationComparisons: html ? [...existing, { modelLabel, html }] : existing,
+          };
+        });
+        setTimeout(() => {
+          const activeEl = document.querySelector('.dict-slide-view.explain');
+          if (activeEl) activeEl.scrollTop = activeEl.scrollHeight;
+        }, 80);
+      });
+      return true;
+    }
+
+    if (dictPanelMode === 'inflect') {
+      if (!snapshotDict.inflections) {
+        handleInflectionsFetch(snapshotDict);
+        return true;
+      }
+      if (snapshotDict.isInflectionsAppending) return true;
+      setDictionaryData((prev) =>
+        prev && prev.word === targetWord
+          ? { ...prev, isInflectionsAppending: true, inflectionsAppendingModel: modelLabel }
+          : prev
+      );
+      fetchDictInflections(snapshotDict, { modelOverride: newModelId, bypassCache: true }).then((html) => {
+        setDictionaryData((prev) => {
+          if (!prev || prev.word !== targetWord) return prev;
+          const existing = Array.isArray(prev.inflectionsComparisons) ? prev.inflectionsComparisons : [];
+          return {
+            ...prev,
+            isInflectionsAppending: false,
+            inflectionsAppendingModel: '',
+            inflectionsComparisons: html ? [...existing, { modelLabel, html }] : existing,
+          };
+        });
+        setTimeout(() => {
+          const activeEl = document.querySelector('.dict-slide-view.inflect');
+          if (activeEl) activeEl.scrollTop = activeEl.scrollHeight;
+        }, 80);
+      });
+      return true;
+    }
+
+    return false;
+  };
 
   const viewerRef = useRef(null);
 
@@ -3989,6 +4092,42 @@ Output the result as a complete, beautifully styled HTML table structure:
         rendition.spread(spreadMode, 600);
       }
       renditionRef.current = rendition;
+
+      // Detach epub.js's unguarded internal window.resize listener (Stage.onResize -> DefaultViewManager.resize).
+      // On Android (adjustResize + IME insets), opening/closing the soft keyboard in the Word Analysis pane
+      // changes viewport height and caused epub.js to call manager.clear() + rendition.display(), wiping
+      // the chapter iframe and jumping back to the start of the chapter. Our own width-aware handleResize
+      // handles real orientation/width changes without disturbing the chapter on keyboard events.
+      const disableUnguardedEpubResize = () => {
+        try {
+          const mgr = rendition.manager;
+          if (mgr?.stage?.resizeFunc) {
+            window.removeEventListener('resize', mgr.stage.resizeFunc, false);
+            mgr.stage.resizeFunc = null;
+          }
+          if (mgr && typeof mgr.onResized === 'function' && !mgr.__beResizeGuarded) {
+            let lastMgrWidth = window.innerWidth;
+            const origOnResized = mgr.onResized.bind(mgr);
+            mgr.onResized = (e) => {
+              const activeTag = document.activeElement?.tagName;
+              const isInputFocused =
+                activeTag === 'INPUT' || activeTag === 'TEXTAREA' || document.activeElement?.isContentEditable;
+              const widthChanged = Math.abs(window.innerWidth - lastMgrWidth) > 2;
+              if (!widthChanged || isInputFocused) {
+                return;
+              }
+              lastMgrWidth = window.innerWidth;
+              origOnResized(e);
+            };
+            mgr.__beResizeGuarded = true;
+          }
+        } catch (err) {
+          console.warn('[Reader] Failed to detach epub.js internal resize listener:', err);
+        }
+      };
+      disableUnguardedEpubResize();
+      rendition.on('attached', disableUnguardedEpubResize);
+      rendition.on('started', disableUnguardedEpubResize);
       
       const updateActiveSentences = (activeHref) => {
         if (!activeHref) return;
@@ -4863,6 +5002,18 @@ Output the result as a complete, beautifully styled HTML table structure:
         }
       }
       
+      // Prefer reading exact chapter key (c00, c01, ...) from DOM word IDs so split chapter sections
+      // (chapter1_sec_a.xhtml, chapter1_sec_b.xhtml) always load their parent chapter's DB.
+      if (!chKey && doc) {
+        const sampleWordEl = doc.querySelector('[id^="s_c"], [id^="t_c"]');
+        if (sampleWordEl && sampleWordEl.id) {
+          const domMatch = sampleWordEl.id.match(/^[st]_(c\d+)/);
+          if (domMatch) {
+            chKey = domMatch[1];
+          }
+        }
+      }
+
       // Fallback: use the section index of the loaded contents
       if (!chKey && contents.section) {
         chKey = `c${contents.section.index.toString().padStart(2, '0')}`;
@@ -5869,8 +6020,14 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
       offlineDict: { loading: true },
       fullExplanation: null,
       isFullExplanationLoading: false,
+      fullExplanationComparisons: [],
+      isFullExplanationAppending: false,
+      fullExplanationAppendingModel: '',
       inflections: null,
       isInflectionsLoading: false,
+      inflectionsComparisons: [],
+      isInflectionsAppending: false,
+      inflectionsAppendingModel: '',
       sentenceText: contextText,
       domain: contextDomain
     };
@@ -5906,7 +6063,29 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
   const speakWord = (text, lang) => {
     const cleanText = String(text || '').trim();
     if (!cleanText) return;
-    const langLower = String(lang || bookLanguage || 'en').toLowerCase().trim().split(/[-_]/)[0];
+    let langLower = normalizeLangCode(lang || bookLanguage || 'en') || 'en';
+    // Script-based override: if the word itself is in a non-Latin script (e.g. Hebrew, Arabic,
+    // Chinese, Japanese, Korean, Cyrillic, Greek, Thai, Devanagari), ensure TTS receives the
+    // matching language code so Google TTS never returns a silent MP3 for a mismatched voice.
+    if (/[\u0590-\u05FF]/.test(cleanText)) {
+      langLower = 'he';
+    } else if (/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(cleanText)) {
+      if (!['ar', 'fa', 'ur'].includes(langLower)) langLower = 'ar';
+    } else if (/[\u3040-\u309F\u30A0-\u30FF]/.test(cleanText)) {
+      langLower = 'ja';
+    } else if (/[\uAC00-\uD7AF\u1100-\u11FF]/.test(cleanText)) {
+      langLower = 'ko';
+    } else if (/[\u4E00-\u9FFF]/.test(cleanText)) {
+      if (langLower !== 'ja') langLower = 'zh';
+    } else if (/[\u0400-\u04FF]/.test(cleanText)) {
+      if (!['ru', 'uk'].includes(langLower)) langLower = 'ru';
+    } else if (/[\u0370-\u03FF]/.test(cleanText)) {
+      langLower = 'el';
+    } else if (/[\u0E00-\u0E7F]/.test(cleanText)) {
+      langLower = 'th';
+    } else if (/[\u0900-\u097F]/.test(cleanText)) {
+      langLower = 'hi';
+    }
 
     // Stop any previous dictionary audio or browser speech
     try {
@@ -8059,6 +8238,7 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
         onClose={() => setIsDictModelModalOpen(false)}
         readerSettings={readerSettings}
         updateSetting={updateSetting}
+        onModelChanged={handleDictModelChange}
         tr={tr}
       />
 

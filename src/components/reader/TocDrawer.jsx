@@ -98,27 +98,51 @@ export default function TocDrawer({
     onClose();
   };
 
+  const isSplitSectionHref = (href) => Boolean(href && /_sec_[a-z]+\.x?html(?:$|[#?])/i.test(href));
+
   const renderItems = (items, depth = 0) => {
     if (!items || !Array.isArray(items) || items.length === 0) return null;
     return items.map((item, index) => {
       const cleanLabel = item.label
         ? item.label.replace(/[\n\r\t]+/g, ' ').trim()
         : `Chapter ${index + 1}`;
+      const hasChildren = Boolean(item.subitems && item.subitems.length > 0);
+      const hasSplitChildren = hasChildren && item.subitems.some((sub) => isSplitSectionHref(sub?.href));
+      const isNonClickableParent = hasChildren && (!item.href || hasSplitChildren);
+
       return (
         <React.Fragment key={`${depth}-${index}`}>
-          <div
-            className="toc-item"
-            style={{
-              paddingLeft: `${16 + depth * 16}px`,
-              cursor: 'pointer',
-              paddingTop: '10px',
-              paddingBottom: '10px',
-            }}
-            onClick={() => handleSelectItem(item)}
-          >
-            {cleanLabel}
-          </div>
-          {item.subitems && item.subitems.length > 0 && renderItems(item.subitems, depth + 1)}
+          {isNonClickableParent ? (
+            <div
+              className="toc-item toc-parent-header"
+              aria-disabled="true"
+              style={{
+                paddingInlineStart: `${16 + depth * 16}px`,
+                cursor: 'default',
+                paddingTop: '10px',
+                paddingBottom: '6px',
+                fontWeight: 600,
+                opacity: 0.72,
+                pointerEvents: 'none',
+              }}
+            >
+              {cleanLabel}
+            </div>
+          ) : (
+            <div
+              className="toc-item"
+              style={{
+                paddingInlineStart: `${16 + depth * 16}px`,
+                cursor: 'pointer',
+                paddingTop: '10px',
+                paddingBottom: '10px',
+              }}
+              onClick={() => handleSelectItem(item)}
+            >
+              {cleanLabel}
+            </div>
+          )}
+          {hasChildren && renderItems(item.subitems, depth + 1)}
         </React.Fragment>
       );
     });

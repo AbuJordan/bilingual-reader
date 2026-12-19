@@ -45,7 +45,7 @@ export function normalizeLangCode(code = '') {
   if (c === 'ces' || c === 'cze') return 'cs';
   if (c === 'hun') return 'hu';
   if (c === 'hin') return 'hi';
-  if (c === 'heb') return 'he';
+  if (c === 'heb' || c === 'iw' || c === 'hebrew') return 'he';
   if (c === 'ukr') return 'uk';
   if (c === 'vie') return 'vi';
   if (c === 'fas' || c === 'per') return 'fa';

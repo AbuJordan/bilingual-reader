@@ -60,10 +60,16 @@ export const detectTextLanguage = (text) => {
   if (!text) return 'en';
   const textLower = text.toLowerCase();
 
-  // Arabic character detection
-  if (/[\u0600-\u06FF]/.test(text)) {
-    return 'ar';
-  }
+  // Script-based detection for all non-Latin languages (prevents Hebrew, CJK, Russian, etc. from defaulting to 'en')
+  if (/[\u0590-\u05FF]/.test(text)) return 'he';
+  if (/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(text)) return 'ar';
+  if (/[\u3040-\u309F\u30A0-\u30FF]/.test(text)) return 'ja';
+  if (/[\uAC00-\uD7AF\u1100-\u11FF]/.test(text)) return 'ko';
+  if (/[\u4E00-\u9FFF]/.test(text)) return 'zh';
+  if (/[\u0400-\u04FF]/.test(text)) return 'ru';
+  if (/[\u0370-\u03FF]/.test(text)) return 'el';
+  if (/[\u0E00-\u0E7F]/.test(text)) return 'th';
+  if (/[\u0900-\u097F]/.test(text)) return 'hi';
 
   const stopWords = {
     en: ['the', 'and', 'of', 'to', 'a', 'in', 'is', 'that', 'it', 'he', 'was', 'for', 'on', 'are', 'as', 'with', 'his', 'they', 'i', 'be', 'you'],
