@@ -106,6 +106,12 @@ function App() {
   const portalHomeUrl = lang === 'en' ? 'https://bilingualedition.com/' : `https://bilingualedition.com/${lang}/`;
   const getInitialBookId = () => {
     try {
+      if (typeof window !== 'undefined' && window.location) {
+        const p = String(window.location.pathname || '').replace(/\/+$/, '');
+        if (p === '/link' || new URLSearchParams(window.location.search || '').has('link')) {
+          return null;
+        }
+      }
       if (typeof localStorage !== 'undefined') {
         const saved = localStorage.getItem('bilingual_last_active_book_id');
         return saved ? Number(saved) : null;

@@ -89,6 +89,7 @@ export default function DeviceLinkModal({
   return (
     <div
       className="be-auth-overlay"
+      style={{ zIndex: 100005 }}
       role="dialog"
       aria-modal="true"
       aria-label="Link Kindle E-Reader"
