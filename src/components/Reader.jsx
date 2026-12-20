@@ -4676,12 +4676,30 @@ Output the result as a complete, beautifully styled HTML table structure:
       }
 
       // Keyboard navigation
+      const shouldIgnorePageTurnKey = (e) => {
+        if (e.metaKey || e.ctrlKey || e.altKey) return true;
+        const candidates = [e.target, document.activeElement];
+        for (const el of candidates) {
+          if (!el || el.nodeType !== 1) continue;
+          const tag = el.tagName;
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable) {
+            return true;
+          }
+          if (typeof el.closest === 'function' && el.closest('.desktop-sidebar, .dict-panel')) {
+            return true;
+          }
+        }
+        return false;
+      };
+
       rendition.on('keyup', (e) => {
+        if (shouldIgnorePageTurnKey(e)) return;
         if (e.key === 'ArrowRight') isRtl ? prev() : next();
         if (e.key === 'ArrowLeft') isRtl ? next() : prev();
       });
 
       const handleKeyDown = (e) => {
+        if (shouldIgnorePageTurnKey(e)) return;
         if (e.key === 'ArrowRight') isRtl ? prev() : next();
         if (e.key === 'ArrowLeft') isRtl ? next() : prev();
       };
