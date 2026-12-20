@@ -51,6 +51,7 @@ export default function AccountModal({
   onClose,
   authState,
   isFirstRunPrompt = false,
+  onOpenLinkDevice = null,
 }) {
   const { lang, setLang, t, languages } = useI18n();
   const [isSignUp, setIsSignUp] = useState(false);
@@ -545,6 +546,17 @@ export default function AccountModal({
             </div>
 
             {syncMessage && <div className="be-auth-feedback">{syncMessage}</div>}
+
+            {onOpenLinkDevice && (
+              <button
+                type="button"
+                className="be-btn-secondary"
+                style={{ width: '100%', marginBottom: '10px' }}
+                onClick={() => onOpenLinkDevice()}
+              >
+                Link a Kindle E-Reader
+              </button>
+            )}
 
             <div className="be-auth-actions">
               <button type="button" className="be-btn-secondary" onClick={handleSyncNow}>

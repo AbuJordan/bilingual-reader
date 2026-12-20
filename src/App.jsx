@@ -6,6 +6,7 @@ import Library from './components/Library';
 import Reader from './components/Reader';
 import WordHistory from './components/WordHistory';
 import AccountModal from './components/AccountModal';
+import DeviceLinkModal from './components/DeviceLinkModal';
 import { alignmentManager } from './services/AlignmentManager';
 import {
   getAuthState,
@@ -118,6 +119,19 @@ function App() {
   const [authState, setAuthState] = useState(getAuthState());
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [isFirstRunPrompt, setIsFirstRunPrompt] = useState(false);
+  const [deviceLinkState, setDeviceLinkState] = useState(() => {
+    try {
+      if (typeof window !== 'undefined' && window.location) {
+        const path = String(window.location.pathname || '').replace(/\/+$/, '');
+        const params = new URLSearchParams(window.location.search || '');
+        const linkParam = params.get('code') || params.get('link') || '';
+        if (path === '/link' || params.has('link')) {
+          return { open: true, code: linkParam };
+        }
+      }
+    } catch (_) {}
+    return { open: false, code: '' };
+  });
   const [aiCreditInfo, setAiCreditInfo] = useState(() => getCachedAiCreditBalance());
   const [avatarImgFailed, setAvatarImgFailed] = useState(false);
   const [isSyncingAiCredit, setIsSyncingAiCredit] = useState(false);
@@ -174,9 +188,13 @@ function App() {
       if (valid) {
         flushPendingSync();
       } else {
-        const shouldPrompt = IS_NATIVE_APP
+        const isDeviceLinkUrl = typeof window !== 'undefined' && window.location && (
+          String(window.location.pathname || '').replace(/\/+$/, '') === '/link' ||
+          new URLSearchParams(window.location.search || '').has('link')
+        );
+        const shouldPrompt = !isDeviceLinkUrl && (IS_NATIVE_APP
           ? !getAuthState().isAuthenticated
-          : shouldShowInitialSignInPrompt();
+          : shouldShowInitialSignInPrompt());
         if (shouldPrompt) {
           setIsFirstRunPrompt(true);
           setIsAccountModalOpen(true);
@@ -1077,11 +1095,36 @@ function App() {
         )
       )}
 
+      <DeviceLinkModal
+        isOpen={deviceLinkState.open}
+        initialCode={deviceLinkState.code}
+        authState={authState}
+        onClose={() => {
+          setDeviceLinkState({ open: false, code: '' });
+          try {
+            if (typeof window !== 'undefined' && window.history && window.location) {
+              const p = String(window.location.pathname || '').replace(/\/+$/, '');
+              if (p === '/link' || new URLSearchParams(window.location.search || '').has('link')) {
+                window.history.replaceState({}, '', '/');
+              }
+            }
+          } catch (_) {}
+        }}
+        onRequestSignIn={() => {
+          setIsFirstRunPrompt(false);
+          setIsAccountModalOpen(true);
+        }}
+      />
+
       <AccountModal
         isOpen={isAccountModalOpen}
         onClose={() => setIsAccountModalOpen(false)}
         authState={authState}
         isFirstRunPrompt={isFirstRunPrompt}
+        onOpenLinkDevice={() => {
+          setIsAccountModalOpen(false);
+          setDeviceLinkState({ open: true, code: '' });
+        }}
       />
 
       {nativeImportStatus && (

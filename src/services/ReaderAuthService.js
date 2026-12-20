@@ -321,3 +321,65 @@ export async function completeExternalTokenSignIn(token, encodedOrObjUser = null
   }
   return { success: false, error: lastError };
 }
+
+/**
+ * Look up a pending Kindle / E-Reader device pairing code (public).
+ */
+export async function fetchDeviceLinkInfo(userCode) {
+  const code = String(userCode || '').trim();
+  if (!code) {
+    return { valid: false, status: 'invalid', error: 'Enter the 8-character code shown on your Kindle.' };
+  }
+  try {
+    const res = await fetch(
+      `${STORE_API_BASE_URL}/api/auth/device/info?code=${encodeURIComponent(code)}`,
+      { cache: 'no-store' }
+    );
+    const data = await res.json().catch(() => ({}));
+    return {
+      valid: Boolean(res.ok && data.valid),
+      status: data.status || (res.ok ? 'pending' : 'error'),
+      user_code: data.user_code || code.toUpperCase(),
+      device_name: data.device_name || 'Kindle E-Reader',
+      expires_in: data.expires_in || 0,
+      error: data.error || (!res.ok ? 'Invalid or expired code.' : ''),
+    };
+  } catch (err) {
+    return { valid: false, status: 'network_error', error: err?.message || 'Network error while checking code.' };
+  }
+}
+
+/**
+ * Approve a pending Kindle / E-Reader pairing code using the signed-in user's session.
+ */
+export async function approveDeviceLink(userCode) {
+  const token = getAuthToken();
+  if (!token) {
+    return { success: false, error: 'Please sign in first to link your Kindle.' };
+  }
+  const code = String(userCode || '').trim();
+  if (!code) {
+    return { success: false, error: 'Enter the 8-character code shown on your Kindle.' };
+  }
+  try {
+    const res = await fetch(`${STORE_API_BASE_URL}/api/auth/device/approve`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ user_code: code }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      return { success: false, error: data.error || 'Could not approve Kindle sign-in.' };
+    }
+    return {
+      success: true,
+      device_name: data.device_name || 'Kindle E-Reader',
+      user: data.user || getAuthUser(),
+    };
+  } catch (err) {
+    return { success: false, error: err?.message || 'Network error while approving Kindle.' };
+  }
+}
