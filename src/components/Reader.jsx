@@ -7794,35 +7794,63 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
 
 
       {syncToast && (
-        <div className="reader-sync-toast" role="status" aria-live="polite">
-          <span>{tr('reader.sync_from_device', { device: syncToast.deviceName })}</span>
-          {syncToast.prevLocation && (syncToast.prevLocation.cfi || syncToast.prevLocation.href) && (
-            <button
-              type="button"
-              className="reader-sync-toast-undo"
-              onClick={async () => {
-                const prev = syncToast.prevLocation;
-                const meta = syncToast.bookMeta;
-                setSyncToast(null);
-                if (syncToastTimerRef.current) clearTimeout(syncToastTimerRef.current);
-                try {
-                  const target = prev.cfi || prev.href;
-                  if (target && renditionRef.current) {
-                    await renditionRef.current.display(target);
-                  }
-                  const restored = { ...prev, updatedAt: Date.now() };
-                  await saveBookLocation(bookId, restored, { skipCloudPush: true });
-                  if (meta) {
-                    await forcePushProgress(meta, restored);
-                  }
-                } catch (undoErr) {
-                  console.warn("Undo sync failed:", undoErr);
-                }
-              }}
-            >
-              {tr('reader.undo')}
-            </button>
-          )}
+        <div
+          className="reader-sync-toast-backdrop"
+          role="presentation"
+          onClick={() => {
+            setSyncToast(null);
+            if (syncToastTimerRef.current) clearTimeout(syncToastTimerRef.current);
+          }}
+        >
+          <div
+            className="reader-sync-toast"
+            role="dialog"
+            aria-live="polite"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="reader-sync-toast-msg">
+              {tr('reader.sync_from_device', { device: syncToast.deviceName })}
+            </div>
+            <div className="reader-sync-toast-actions">
+              {syncToast.prevLocation && (syncToast.prevLocation.cfi || syncToast.prevLocation.href) && (
+                <button
+                  type="button"
+                  className="reader-sync-toast-undo"
+                  onClick={async () => {
+                    const prev = syncToast.prevLocation;
+                    const meta = syncToast.bookMeta;
+                    setSyncToast(null);
+                    if (syncToastTimerRef.current) clearTimeout(syncToastTimerRef.current);
+                    try {
+                      const target = prev.cfi || prev.href;
+                      if (target && renditionRef.current) {
+                        await renditionRef.current.display(target);
+                      }
+                      const restored = { ...prev, updatedAt: Date.now() };
+                      await saveBookLocation(bookId, restored, { skipCloudPush: true });
+                      if (meta) {
+                        await forcePushProgress(meta, restored);
+                      }
+                    } catch (undoErr) {
+                      console.warn("Undo sync failed:", undoErr);
+                    }
+                  }}
+                >
+                  {tr('reader.undo')}
+                </button>
+              )}
+              <button
+                type="button"
+                className="reader-sync-toast-dismiss"
+                onClick={() => {
+                  setSyncToast(null);
+                  if (syncToastTimerRef.current) clearTimeout(syncToastTimerRef.current);
+                }}
+              >
+                OK
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

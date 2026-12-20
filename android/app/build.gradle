@@ -13,8 +13,8 @@ android {
         applicationId "com.bilingualedition.reader"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 125
-        versionName "2.8.0-build-301"
+        versionCode 126
+        versionName "2.8.0-build-302"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

@@ -467,34 +467,70 @@
   flex-shrink: 0;
 }
 
-/* Floating Cloud Sync Toast inside Reader */
-.reader-sync-toast {
+/* Centered Cloud Sync Dialog inside Reader (dismisses on tap anywhere outside) */
+.reader-sync-toast-backdrop {
   position: fixed;
-  top: 16px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   z-index: 9500;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 16px;
-  border-radius: 999px;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(24, 24, 27, 0.28);
+}
+
+.reader-sync-toast {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  padding: 18px 22px;
+  border-radius: 10px;
   background: #121620;
   color: #f8fafc;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
-  font-size: 0.85rem;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+  font-size: 0.92rem;
   font-weight: 500;
-  max-width: calc(100vw - 32px);
+  max-width: min(360px, calc(100vw - 40px));
+  width: 100%;
+}
+
+.reader-sync-toast-msg {
+  line-height: 1.45;
+}
+
+.reader-sync-toast-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
 }
 
 .reader-sync-toast-undo {
   background: #2563eb;
   color: #ffffff;
   border: none;
-  border-radius: 999px;
-  padding: 4px 11px;
-  font-size: 0.78rem;
+  border-radius: 6px;
+  padding: 8px 16px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.reader-sync-toast-dismiss {
+  background: transparent;
+  color: inherit;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  padding: 8px 16px;
+  font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -674,5 +710,11 @@
 .reader-sync-toast-undo {
   background: #B44B2A !important;
   color: #FFFFFF !important;
+  border-radius: 2px !important;
+}
+.reader-sync-toast-dismiss {
+  background: #FFFFFF !important;
+  color: #18181B !important;
+  border: 1px solid #18181B !important;
   border-radius: 2px !important;
 }

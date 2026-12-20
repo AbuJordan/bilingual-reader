@@ -551,10 +551,10 @@ export default function AccountModal({
               <button
                 type="button"
                 className="be-btn-secondary"
-                style={{ width: '100%', marginBottom: '10px' }}
+                style={{ width: '100%', marginBottom: '10px', fontWeight: 700 }}
                 onClick={() => onOpenLinkDevice()}
               >
-                Link a Kindle E-Reader
+                Kindle QR / Pairing Code Sign-In
               </button>
             )}
 
