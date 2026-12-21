@@ -1725,12 +1725,19 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
     if (!navDest) return;
     try {
       await renditionRef.current.display(navDest);
-      if (isDiscreteMode && typeof origin.pageIndex === 'number' && origin.pageIndex > 0) {
-        setTimeout(() => {
-          if (typeof goToDiscretePageRef.current === 'function') {
+      if (isDiscreteMode) {
+        const restoreDiscreteOrigin = () => {
+          const latestContents = renditionRef.current?.getContents?.()?.[0];
+          const d = latestContents?.document;
+          const anchorEl = origin.wordId && d ? d.getElementById(origin.wordId) : null;
+          if (anchorEl && typeof scrollToElementPageRef.current === 'function') {
+            scrollToElementPageRef.current(anchorEl);
+          } else if (typeof origin.pageIndex === 'number' && origin.pageIndex > 0 && typeof goToDiscretePageRef.current === 'function') {
             goToDiscretePageRef.current(origin.pageIndex);
           }
-        }, 160);
+        };
+        setTimeout(restoreDiscreteOrigin, 160);
+        setTimeout(restoreDiscreteOrigin, 420);
       }
       if (isScrolled && pendingReturnScrollTopRef.current !== null) {
         const targetScroll = pendingReturnScrollTopRef.current;
