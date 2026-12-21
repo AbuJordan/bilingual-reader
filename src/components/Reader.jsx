@@ -1631,6 +1631,7 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
       setConcordanceReturnLoc({
         cfi: curCfi,
         href: curHref,
+        wordId: selectedWordId || null,
         pageIndex: typeof currentPageIndexRef.current === 'number' ? currentPageIndexRef.current : 0,
         scrollTop: curScrollTop,
         readingMode: readerSettingsRef.current?.readingMode || 'paginated',
@@ -1688,9 +1689,11 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
     const normHref = (h) => String(h || '').replace(/^(\.\/|\/)+/, '').split('#')[0];
     const isSameChapter = Boolean(origin.href && curHref && normHref(origin.href) === normHref(curHref));
     const isScrolled = readerSettingsRef.current?.readingMode === 'scrolled';
+    const isDiscreteMode = !isScrolled && typeof goToDiscretePageRef.current === 'function';
+    const anchorDest = origin.href && origin.wordId ? `${origin.href}#${origin.wordId}` : null;
 
     if (isSameChapter) {
-      if (!isScrolled && typeof goToDiscretePageRef.current === 'function' && typeof origin.pageIndex === 'number') {
+      if (isDiscreteMode && typeof origin.pageIndex === 'number') {
         goToDiscretePageRef.current(origin.pageIndex);
         return;
       }
@@ -1707,17 +1710,28 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
     }
 
     if (!renditionRef.current) return;
-    if (!isScrolled && typeof origin.pageIndex === 'number') {
+    if (isDiscreteMode && typeof origin.pageIndex === 'number') {
       initialPageIndexRef.current = origin.pageIndex;
     }
     if (isScrolled && typeof origin.scrollTop === 'number') {
       pendingReturnScrollTopRef.current = origin.scrollTop;
     }
 
-    const navDest = (!isScrolled && origin.href) ? origin.href : (origin.cfi || origin.href);
+    // In Desktop EPUB.js paginated mode, navigate directly to origin.cfi (or #wordId anchor)
+    // instead of origin.href (which always lands on page 1 of the chapter).
+    const navDest = isDiscreteMode
+      ? (origin.href || origin.cfi)
+      : (origin.cfi || anchorDest || origin.href);
     if (!navDest) return;
     try {
       await renditionRef.current.display(navDest);
+      if (isDiscreteMode && typeof origin.pageIndex === 'number' && origin.pageIndex > 0) {
+        setTimeout(() => {
+          if (typeof goToDiscretePageRef.current === 'function') {
+            goToDiscretePageRef.current(origin.pageIndex);
+          }
+        }, 160);
+      }
       if (isScrolled && pendingReturnScrollTopRef.current !== null) {
         const targetScroll = pendingReturnScrollTopRef.current;
         pendingReturnScrollTopRef.current = null;
