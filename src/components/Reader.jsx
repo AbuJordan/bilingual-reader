@@ -1279,14 +1279,26 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
       buildBookWordsCache(bookRef.current);
     }
 
+    const MAX_CONCORDANCE_MATCHES = 250;
+    const ensureTargetIndex = (db) => {
+      if (!db || isSource || db._hasTargetIdx) return;
+      try {
+        db.run('CREATE INDEX IF NOT EXISTS idx_wm_target ON word_mappings(target_id)');
+        db._hasTargetIdx = true;
+      } catch (_) {}
+    };
+
     if (cache && cache.length > 0) {
-      // Group matching indices by chapter index to optimize database opening in Split mode
+      // Group matching indices by chapter index to optimize database opening in Split mode.
+      // Cap total processed matches so high-frequency words never freeze the UI.
       const matchesByChapter = {};
-      cache.forEach((chapter, chIdx) => {
-        const chapterWords = chapter.words;
-        chapterWords.forEach((w, idx) => {
-          if (isSource && !w.id.startsWith('s_')) return;
-          if (!isSource && !w.id.startsWith('t_')) return;
+      let collectedMatches = 0;
+      for (let chIdx = 0; chIdx < cache.length && collectedMatches < MAX_CONCORDANCE_MATCHES; chIdx++) {
+        const chapterWords = cache[chIdx].words;
+        for (let idx = 0; idx < chapterWords.length && collectedMatches < MAX_CONCORDANCE_MATCHES; idx++) {
+          const w = chapterWords[idx];
+          if (isSource && !w.id.startsWith('s_')) continue;
+          if (!isSource && !w.id.startsWith('t_')) continue;
 
           const wLem = cleanConcToken(w.lemma).toLowerCase();
           const wTxt = cleanConcToken(w.text).toLowerCase();
@@ -1295,15 +1307,21 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
               matchesByChapter[chIdx] = [];
             }
             matchesByChapter[chIdx].push({ w, idx });
+            collectedMatches++;
           }
-        });
-      });
+        }
+      }
 
       // Process matches chapter by chapter
       Object.entries(matchesByChapter).forEach(([chIdxStr, matches]) => {
         const chIdx = parseInt(chIdxStr, 10);
         const chapter = cache[chIdx];
         const chapterWords = chapter.words;
+        // O(1) lookup map instead of O(N) chapterWords.findIndex inside the inner loop
+        const idToIdx = new Map();
+        for (let i = 0; i < chapterWords.length; i++) {
+          idToIdx.set(chapterWords[i].id, i);
+        }
 
         let dbToUse = null;
         let tempDb = null;
@@ -1329,6 +1347,19 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
           dbToUse = sqlDbRef.current;
         }
 
+        let stmt = null;
+        if (dbToUse) {
+          ensureTargetIndex(dbToUse);
+          try {
+            const dbQuery = isSource
+              ? 'SELECT target_id as mapped_id FROM word_mappings WHERE source_id = ?'
+              : 'SELECT source_id as mapped_id FROM word_mappings WHERE target_id = ?';
+            stmt = dbToUse.prepare(dbQuery);
+          } catch (err) {
+            console.error("Concordance prepare error:", err);
+          }
+        }
+
         matches.forEach(({ w, idx }) => {
           const wSentId = w.id.split('w')[0];
           const sameLangBefore = chapterWords.slice(Math.max(0, idx - 20), idx)
@@ -1344,23 +1375,19 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
           let targetAfter = "";
           let jumpId = isSource ? w.id : '';
 
-          if (dbToUse) {
+          if (stmt) {
             try {
-              const dbQuery = isSource
-                ? 'SELECT target_id as mapped_id FROM word_mappings WHERE source_id = ?'
-                : 'SELECT source_id as mapped_id FROM word_mappings WHERE target_id = ?';
-              const stmt = dbToUse.prepare(dbQuery);
+              stmt.reset();
               stmt.bind([w.id]);
               const mappedMatches = [];
               while (stmt.step()) {
                 const res = stmt.getAsObject();
                 const mappedId = res.mapped_id;
-                const mIdx = chapterWords.findIndex(x => x.id === mappedId);
-                if (mIdx !== -1) {
+                const mIdx = idToIdx.get(mappedId);
+                if (mIdx !== undefined) {
                   mappedMatches.push({ mappedId, mIdx, oppWord: chapterWords[mIdx] });
                 }
               }
-              stmt.free();
 
               if (mappedMatches.length > 0) {
                 mappedMatches.sort((a, b) => a.mIdx - b.mIdx);
@@ -1405,6 +1432,9 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
           });
         });
 
+        if (stmt) {
+          try { stmt.free(); } catch (_) {}
+        }
         if (tempDb) {
           try { tempDb.close(); } catch (e) {}
         }
@@ -1413,9 +1443,26 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
       // Fallback: search only the current chapter's DOM
       const doc = activeContents.document;
       const allWords = Array.from(doc.querySelectorAll('w'));
-      allWords.forEach((w, idx) => {
-        if (isSource && !w.id.startsWith('s_')) return;
-        if (!isSource && !w.id.startsWith('t_')) return;
+      const idToIdx = new Map();
+      for (let i = 0; i < allWords.length; i++) {
+        if (allWords[i].id) idToIdx.set(allWords[i].id, i);
+      }
+
+      let stmt = null;
+      if (sqlDbRef.current) {
+        ensureTargetIndex(sqlDbRef.current);
+        try {
+          const dbQuery = isSource
+            ? 'SELECT target_id as mapped_id FROM word_mappings WHERE source_id = ?'
+            : 'SELECT source_id as mapped_id FROM word_mappings WHERE target_id = ?';
+          stmt = sqlDbRef.current.prepare(dbQuery);
+        } catch (err) { console.error("SQLite concordance prepare error", err); }
+      }
+
+      for (let idx = 0; idx < allWords.length && rows.length < MAX_CONCORDANCE_MATCHES; idx++) {
+        const w = allWords[idx];
+        if (isSource && !w.id.startsWith('s_')) continue;
+        if (!isSource && !w.id.startsWith('t_')) continue;
 
         const wLem = cleanConcToken(w.getAttribute('data-l') || w.textContent || '').toLowerCase();
         const wTxt = cleanConcToken(w.textContent || '').toLowerCase();
@@ -1434,24 +1481,19 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
           let targetAfter = "";
           let jumpId = isSource ? w.id : '';
 
-          if (sqlDbRef.current) {
+          if (stmt) {
             try {
-              const dbQuery = isSource
-                ? 'SELECT target_id as mapped_id FROM word_mappings WHERE source_id = ?'
-                : 'SELECT source_id as mapped_id FROM word_mappings WHERE target_id = ?';
-              const stmt = sqlDbRef.current.prepare(dbQuery);
+              stmt.reset();
               stmt.bind([w.id]);
               const mappedMatches = [];
               while (stmt.step()) {
                 const res = stmt.getAsObject();
                 const mappedId = res.mapped_id;
-                const mappedEl = doc.getElementById(mappedId);
-                if (mappedEl) {
-                  const mIdx = allWords.findIndex(x => x.id === mappedId);
-                  mappedMatches.push({ mappedId, mIdx, mappedEl });
+                const mIdx = idToIdx.get(mappedId);
+                if (mIdx !== undefined) {
+                  mappedMatches.push({ mappedId, mIdx, mappedEl: allWords[mIdx] });
                 }
               }
-              stmt.free();
 
               if (mappedMatches.length > 0) {
                 mappedMatches.sort((a, b) => a.mIdx - b.mIdx);
@@ -1467,16 +1509,14 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
                   if (!casingMap[lower]) casingMap[lower] = cleanPhrase;
                 }
 
-                if (firstM.mIdx !== -1) {
-                  const oppSentId = firstM.mappedId.split('w')[0];
-                  const oppLangBefore = allWords.slice(Math.max(0, firstM.mIdx - 20), firstM.mIdx)
-                    .filter(x => (isSource ? x.id.startsWith('t_') : x.id.startsWith('s_')) && x.id.split('w')[0] === oppSentId);
-                  targetBefore = oppLangBefore.slice(-10).map(x => x.textContent).join(' ');
+                const oppSentId = firstM.mappedId.split('w')[0];
+                const oppLangBefore = allWords.slice(Math.max(0, firstM.mIdx - 20), firstM.mIdx)
+                  .filter(x => (isSource ? x.id.startsWith('t_') : x.id.startsWith('s_')) && x.id.split('w')[0] === oppSentId);
+                targetBefore = oppLangBefore.slice(-10).map(x => x.textContent).join(' ');
 
-                  const oppLangAfter = allWords.slice(lastM.mIdx + 1, Math.min(allWords.length, lastM.mIdx + 21))
-                    .filter(x => (isSource ? x.id.startsWith('t_') : x.id.startsWith('s_')) && x.id.split('w')[0] === oppSentId);
-                  targetAfter = oppLangAfter.slice(0, 10).map(x => x.textContent).join(' ');
-                }
+                const oppLangAfter = allWords.slice(lastM.mIdx + 1, Math.min(allWords.length, lastM.mIdx + 21))
+                  .filter(x => (isSource ? x.id.startsWith('t_') : x.id.startsWith('s_')) && x.id.split('w')[0] === oppSentId);
+                targetAfter = oppLangAfter.slice(0, 10).map(x => x.textContent).join(' ');
               }
             } catch (err) { console.error("SQLite concordance mapping error", err); }
           }
@@ -1495,7 +1535,10 @@ export default function Reader({ bookId, onBack, onSwitchBook = null, backHandle
             chapterIndex: activeContents ? activeContents.section?.index : 0
           });
         }
-      });
+      }
+      if (stmt) {
+        try { stmt.free(); } catch (_) {}
+      }
     }
 
     const sortedMapped = Object.keys(freqMap)

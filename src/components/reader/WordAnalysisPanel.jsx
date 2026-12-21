@@ -233,11 +233,22 @@ function createTabRenderers({
                   type="button"
                   className="translation-pill"
                   onClick={() => {
-                    const firstToken = String(item.word || '').trim().split(/\s+/)[0] || item.word;
+                    const tokens = String(item.word || '').trim().split(/\s+/).filter(Boolean);
+                    const LEADING_STOPWORDS = new Set([
+                      'the', 'a', 'an', 'to', 'of', 'in', 'on', 'at', 'for', 'by', 'with', 'from',
+                      'and', 'or', 'but', 'my', 'your', 'his', 'her', 'its', 'our', 'their',
+                      'this', 'that', 'these', 'those', 'is', 'are', 'was', 'were', 'be',
+                    ]);
+                    const targetToken =
+                      (tokens.length > 1
+                        ? tokens.find((t) => !LEADING_STOPWORDS.has(t.toLowerCase()))
+                        : null) ||
+                      tokens[0] ||
+                      item.word;
                     setConcordanceOverride({
-                      lemma: firstToken.toLowerCase(),
+                      lemma: targetToken.toLowerCase(),
                       isSource: concordanceIsReversed,
-                      displayWord: firstToken,
+                      displayWord: targetToken,
                     });
                   }}
                   style={{

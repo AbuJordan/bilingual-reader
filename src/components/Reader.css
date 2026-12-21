@@ -2664,6 +2664,28 @@ input:checked + .slider:before { transform: translateX(22px); }
   gap: 4px;
   border-bottom: 1px solid var(--glass-border);
   padding-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.mapped-translations-list {
+  max-height: 92px;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+}
+.mapped-translations-list::-webkit-scrollbar {
+  width: 5px;
+}
+.mapped-translations-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.mapped-translations-list::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.15);
+  border-radius: 10px;
+}
+[data-theme='dark'] .mapped-translations-list::-webkit-scrollbar-thumb,
+[data-theme='obsidian'] .mapped-translations-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
 }
 
 .concordance-header h4 {
@@ -2701,7 +2723,8 @@ input:checked + .slider:before { transform: translateX(22px); }
   flex-direction: column;
   gap: 8px;
   overflow-y: auto;
-  max-height: calc(100vh - 275px);
+  flex: 1 1 0;
+  min-height: 120px;
   padding-right: 4px;
 }
 
