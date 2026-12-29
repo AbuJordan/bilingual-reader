@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   DEFAULT_DICT_SLIDES,
   DICT_SLIDE_LABELS,
@@ -8,6 +8,8 @@ import {
 import { getLangName } from '../../reader/languageUtils';
 import { formatPairLabel } from '../../services/OfflineDictionaryService';
 import { hasAiAccess } from '../../services/AiCreditService';
+import { isEinkActive } from '../../services/deviceDetection';
+import { requestEinkRepaint } from '../../services/PlatformBridge';
 
 function createTabRenderers({
   dictionaryData,
@@ -795,6 +797,68 @@ export function MobileWordAnalysisCurtain(props) {
     tr,
   } = props;
 
+  const panelRef = useRef(null);
+  const einkMode = isEinkActive();
+  const explanationComparisonCount = Array.isArray(dictionaryData?.fullExplanationComparisons)
+    ? dictionaryData.fullExplanationComparisons.length
+    : 0;
+  const inflectionComparisonCount = Array.isArray(dictionaryData?.inflectionsComparisons)
+    ? dictionaryData.inflectionsComparisons.length
+    : 0;
+
+  // On Android E-Ink devices, async LLM responses that update text inside a
+  // GPU-transformed slider (.dict-panel-slider) can stall without triggering an
+  // EPD framebuffer refresh until the user taps a button. Force a lightweight
+  // compositor dirty + native WebView invalidate whenever async AI content lands.
+  useEffect(() => {
+    if (!einkMode || !dictionaryData || dictionaryData.isPlaceholder) return undefined;
+    let cancelled = false;
+    let raf1 = 0;
+    let raf2 = 0;
+    let timer = 0;
+    raf1 = window.requestAnimationFrame(() => {
+      if (cancelled) return;
+      raf2 = window.requestAnimationFrame(() => {
+        if (cancelled) return;
+        const panelEl = panelRef.current;
+        if (panelEl) {
+          panelEl.style.opacity = '0.999';
+          void panelEl.offsetHeight;
+          timer = window.setTimeout(() => {
+            if (cancelled) return;
+            if (panelRef.current) {
+              panelRef.current.style.opacity = '';
+              void panelRef.current.offsetHeight;
+            }
+            requestEinkRepaint();
+          }, 32);
+        } else {
+          requestEinkRepaint();
+        }
+      });
+    });
+    return () => {
+      cancelled = true;
+      if (raf1) window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+      if (timer) window.clearTimeout(timer);
+      if (panelRef.current) panelRef.current.style.opacity = '';
+    };
+  }, [
+    einkMode,
+    dictionaryData?.isPlaceholder,
+    dictionaryData?.word,
+    dictionaryData?.fullExplanation,
+    dictionaryData?.isFullExplanationLoading,
+    explanationComparisonCount,
+    dictionaryData?.inflections,
+    dictionaryData?.isInflectionsLoading,
+    inflectionComparisonCount,
+    dictionaryData?.examplesLoaded,
+    dictPanelMode,
+    isDictFollowUpLoading,
+  ]);
+
   if (!dictionaryData || dictionaryData.isPlaceholder) return null;
 
   const orderedDictSlides = normalizeSlideOrder(readerSettings.dictSlideOrder, DEFAULT_DICT_SLIDES);
@@ -855,7 +919,7 @@ export function MobileWordAnalysisCurtain(props) {
   };
 
   return (
-    <div className="dict-panel glass-panel">
+    <div ref={panelRef} className="dict-panel glass-panel">
       <div className="dict-top-bar">
         <button type="button" className="close-dict" onClick={resetDictionaryToPlaceholder} aria-label="Close">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -915,7 +979,7 @@ export function MobileWordAnalysisCurtain(props) {
         onMouseUp={handleDictSwipeEnd}
       >
         <div
-          className={`dict-panel-slider ${animateDictSwipe ? 'animate-swipe' : ''}`}
+          className={`dict-panel-slider ${animateDictSwipe && !einkMode ? 'animate-swipe' : ''}`}
           style={{
             width: `${slideCount * 100}%`,
             transform: `translateX(-${activeSlideIndex * slideWidthPct}%)`,

@@ -3,6 +3,7 @@ package com.bilingualedition.reader;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -139,10 +140,20 @@ public class MainActivity extends BridgeActivity {
         } catch (Throwable ignored) {}
     }
 
+    private void applyCompactPhoneOrientationLock() {
+        try {
+            int swDp = getResources().getConfiguration().smallestScreenWidthDp;
+            if (swDp > 0 && swDp < 600) {
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+            }
+        } catch (Throwable ignored) {}
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         clearStaleWebViewServiceWorkerOnUpgrade();
         super.onCreate(savedInstanceState);
+        applyCompactPhoneOrientationLock();
         EdgeToEdge.enable(
             this,
             SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
@@ -424,6 +435,28 @@ public class MainActivity extends BridgeActivity {
         }).start();
     }
 
+    public void requestEinkRepaintInternal() {
+        runOnUiThread(() -> {
+            try {
+                View webView = (bridge != null) ? bridge.getWebView() : null;
+                View decor = (getWindow() != null) ? getWindow().getDecorView() : null;
+                if (webView != null) {
+                    webView.invalidate();
+                    webView.postInvalidateOnAnimation();
+                    webView.postDelayed(() -> {
+                        try {
+                            webView.invalidate();
+                            if (decor != null) decor.invalidate();
+                        } catch (Throwable ignored) {}
+                    }, 80L);
+                }
+                if (decor != null) {
+                    decor.invalidate();
+                }
+            } catch (Throwable ignored) {}
+        });
+    }
+
     public static class AndroidNativeFileBridge {
         private final Context context;
 
@@ -539,6 +572,13 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public boolean isEinkBuild() {
             return isEinkDevice();
+        }
+
+        @JavascriptInterface
+        public void requestEinkRepaint() {
+            if (context instanceof MainActivity) {
+                ((MainActivity) context).requestEinkRepaintInternal();
+            }
         }
 
         @JavascriptInterface

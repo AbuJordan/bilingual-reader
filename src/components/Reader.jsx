@@ -2467,16 +2467,23 @@ Output the result as a complete, beautifully styled HTML table structure:
       setAiCreditModalMode('signin');
       return;
     }
-    setDictionaryData(prev => {
-      const target = overrideDict || prev;
-      if (target && !target.fullExplanation && !target.isFullExplanationLoading) {
-        fetchDictFullExplanation(target).then(ex => {
-          setDictionaryData(p => p ? { ...p, fullExplanation: ex, isFullExplanationLoading: false } : null);
-        });
-        return prev ? { ...prev, isFullExplanationLoading: true } : prev;
-      }
-      return prev;
-    });
+    const target = overrideDict || dictionaryData;
+    if (!target || !target.word || target.fullExplanation || target.isFullExplanationLoading) {
+      return;
+    }
+    const fetchTarget = { ...target };
+    const targetWord = fetchTarget.word;
+    setDictionaryData(prev =>
+      prev && prev.word === targetWord
+        ? { ...prev, isFullExplanationLoading: true }
+        : prev
+    );
+    const ex = await fetchDictFullExplanation(fetchTarget);
+    setDictionaryData(prev =>
+      prev && prev.word === targetWord
+        ? { ...prev, fullExplanation: ex, isFullExplanationLoading: false }
+        : prev
+    );
   };
 
   const handleInflectionsFetch = async (overrideDict = null) => {
@@ -2486,16 +2493,23 @@ Output the result as a complete, beautifully styled HTML table structure:
       setAiCreditModalMode('signin');
       return;
     }
-    setDictionaryData(prev => {
-      const target = overrideDict || prev;
-      if (target && !target.inflections && !target.isInflectionsLoading) {
-        fetchDictInflections(target).then(inf => {
-          setDictionaryData(p => p ? { ...p, inflections: inf, isInflectionsLoading: false } : null);
-        });
-        return prev ? { ...prev, isInflectionsLoading: true } : prev;
-      }
-      return prev;
-    });
+    const target = overrideDict || dictionaryData;
+    if (!target || !target.word || target.inflections || target.isInflectionsLoading) {
+      return;
+    }
+    const fetchTarget = { ...target };
+    const targetWord = fetchTarget.word;
+    setDictionaryData(prev =>
+      prev && prev.word === targetWord
+        ? { ...prev, isInflectionsLoading: true }
+        : prev
+    );
+    const inf = await fetchDictInflections(fetchTarget);
+    setDictionaryData(prev =>
+      prev && prev.word === targetWord
+        ? { ...prev, inflections: inf, isInflectionsLoading: false }
+        : prev
+    );
   };
 
   // When the user switches AI models while viewing an AI-generated Word Analysis tab

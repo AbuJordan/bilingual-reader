@@ -47,6 +47,16 @@ export function isNativeEinkDevice() {
   return null;
 }
 
+/** Triggers a lightweight native WebView/EPD invalidate on Android E-Ink devices after async DOM updates. */
+export function requestEinkRepaint() {
+  try {
+    const bridge = getAndroidBridge();
+    if (bridge && typeof bridge.requestEinkRepaint === 'function') {
+      bridge.requestEinkRepaint();
+    }
+  } catch (_) {}
+}
+
 // ---------------------------------------------------------------------------
 // External URLs & OAuth
 // ---------------------------------------------------------------------------
