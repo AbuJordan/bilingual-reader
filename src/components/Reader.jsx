@@ -4693,14 +4693,25 @@ Output the result as a complete, beautifully styled HTML table structure:
             const cloudTarget = cloudProg.cfi || cloudProg.chapter_href;
             const isDifferentPos = cloudTarget && cloudTarget !== localCfi && cloudProg.chapter_href !== localHref;
             const isDifferentCfi = cloudTarget && cloudTarget !== localCfi;
+            const isDifferentPageIdx =
+              cloudProg.chapter_href === localHref &&
+              Number.isFinite(Number(cloudProg.page_index)) &&
+              Number(cloudProg.page_index) !== Number(localPageIdx || 0);
 
-            if (cloudUpdatedAt > localUpdatedAt + 2000 && (isDifferentPos || isDifferentCfi) && renditionRef.current) {
+            if (cloudUpdatedAt > localUpdatedAt + 2000 && (isDifferentPos || isDifferentCfi || isDifferentPageIdx) && renditionRef.current) {
               const prevLoc = {
                 cfi: localCfi,
                 href: localHref,
                 pageIndex: localPageIdx,
                 updatedAt: localUpdatedAt || Date.now()
               };
+
+              const isDiscreteMode =
+                (isMobile || isEinkActive()) &&
+                readerSettingsRef.current?.readingMode !== 'scrolled';
+              if (isDiscreteMode && Number(cloudProg.page_index) > 0) {
+                initialPageIndexRef.current = Number(cloudProg.page_index);
+              }
 
               try {
                 await renditionRef.current.display(cloudTarget);
@@ -4710,6 +4721,25 @@ Output the result as a complete, beautifully styled HTML table structure:
                 } else {
                   return;
                 }
+              }
+
+              // If already on the same chapter in discrete mode, display() may not re-fire rendered
+              if (isDiscreteMode && cloudProg.chapter_href && cloudProg.chapter_href === localHref) {
+                try {
+                  let jumpedByCfi = false;
+                  if (cloudProg.cfi && typeof renditionRef.current.getRange === 'function' && scrollToElementPageRef.current) {
+                    const range = await renditionRef.current.getRange(cloudProg.cfi).catch(() => null);
+                    const startNode = range?.startContainer;
+                    const targetEl = startNode?.nodeType === 1 ? startNode : startNode?.parentElement;
+                    if (targetEl) {
+                      scrollToElementPageRef.current(targetEl);
+                      jumpedByCfi = true;
+                    }
+                  }
+                  if (!jumpedByCfi && Number(cloudProg.page_index) >= 0 && goToDiscretePageRef.current) {
+                    goToDiscretePageRef.current(Number(cloudProg.page_index));
+                  }
+                } catch (_) {}
               }
 
               await saveBookLocation(
@@ -7107,11 +7137,28 @@ Respond ONLY with a JSON object in this exact structure (no markdown formatting,
 
       let currentCfi = null;
       try {
-        const targetY = currentOffsets[currentDiscretePageIndex] || 0;
-        const el = doc.elementFromPoint(win.innerWidth / 2, Math.min(targetY + 40, (doc.body?.scrollHeight || 800) - 10));
-        const targetEl = el?.closest('span.src, [data-elem-index], p, h1, h2, h3, h4, h5, h6') || el;
+        // doc.body is already translated by -targetY, so elementFromPoint expects viewport coordinates (not targetY + 40).
+        const viewH = win.innerHeight || getPageHeight() || 600;
+        const viewW = win.innerWidth || 400;
+        const probeYs = [40, 80, 120, 160].map((y) => Math.min(y, Math.max(20, viewH - 20)));
+        const probeXs = [viewW * 0.5, viewW * 0.25, viewW * 0.75];
+        let targetEl = null;
+        for (const py of probeYs) {
+          for (const px of probeXs) {
+            const el = doc.elementFromPoint(px, py);
+            const candidate = el?.closest('span.src, [data-elem-index], p, h1, h2, h3, h4, h5, h6, li, blockquote') || el;
+            if (candidate && candidate !== doc.body && candidate !== doc.documentElement) {
+              targetEl = candidate;
+              break;
+            }
+          }
+          if (targetEl) break;
+        }
         if (targetEl && typeof contents.cfiFromElement === 'function') {
           currentCfi = contents.cfiFromElement(targetEl);
+          if (currentCfi) {
+            lastRelocatedCfiRef.current = currentCfi;
+          }
         }
       } catch (e) {}
 
